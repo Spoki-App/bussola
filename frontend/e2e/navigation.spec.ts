@@ -27,8 +27,8 @@ function commit(repo: string, files: Record<string, string>) {
   git(repo, 'commit', '-q', '-m', 'change')
 }
 
-function createRepository(): string {
-  const repo = join(root, 'shop')
+function createRepository(name: string): string {
+  const repo = join(root, name)
   mkdirSync(repo)
   git(repo, 'init', '-q', '-b', 'main')
   git(repo, 'config', 'user.email', 'e2e@example.com')
@@ -80,15 +80,18 @@ test.afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('Cmd/Ctrl underlines navigable names, and Cmd/Ctrl+click jumps to code in the review and opens the rest in a modal', async ({ page }) => {
+async function openReview(page: Page, repoName: string) {
   await page.goto(`/?token=${E2E_TOKEN}`)
-  const repo = await page.request.post('/api/repos', { data: { path: createRepository() } })
+  const repo = await page.request.post('/api/repos', { data: { path: createRepository(repoName) } })
   const { id: repoId } = (await repo.json()) as { id: number }
   const review = await page.request.post(`/api/repos/${String(repoId)}/reviews`, { data: { head_ref: 'pricing', base_ref: 'main' } })
   const { id: reviewId } = (await review.json()) as { id: number }
   await page.goto(`/reviews/${String(reviewId)}`)
+  return (name: string) => page.locator('article.unit-card').filter({ has: page.locator('.unit-header', { hasText: name }) })
+}
 
-  const unitCard = (name: string) => page.locator('article.unit-card').filter({ has: page.locator('.unit-header', { hasText: name }) })
+test('Cmd/Ctrl underlines navigable names, and Cmd/Ctrl+click jumps to code in the review and opens the rest in a modal', async ({ page }) => {
+  const unitCard = await openReview(page, 'shop')
   const average = unitCard('average')
   const total = unitCard('total')
   const averageLine = average.locator('td.diff-code', { hasText: 'total(items) /' })
@@ -129,4 +132,25 @@ test('Cmd/Ctrl underlines navigable names, and Cmd/Ctrl+click jumps to code in t
   await navigateFrom(page, modalLine, 'tidy')
   await expect(modal).toBeHidden()
   await expect(total.locator('tr[class*="row-target"]')).toContainText('return sum(tidy(items))')
+})
+
+test('Cmd/Ctrl+click on a unit hidden by the filter shows all units, expands the unit and scrolls to it', async ({ page }) => {
+  const unitCard = await openReview(page, 'filtered')
+  const average = unitCard('average')
+  const total = unitCard('total')
+  const filter = page.getByRole('tablist', { name: 'Filter units' })
+  await expect(total.locator('td.diff-code', { hasText: 'sum(tidy' })).toBeVisible()
+
+  await filter.getByRole('tab', { name: 'To review' }).click()
+  await total.getByRole('button', { name: 'Approve' }).click()
+  await expect(total).toHaveCount(0)
+
+  await navigateFrom(page, average.locator('td.diff-code', { hasText: 'total(items) /' }), 'total')
+
+  await expect(filter.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+  await expect(total).toHaveClass(/focused/)
+  await expect(total.locator('tr[class*="row-target"]')).toContainText('def total(items):')
+  await expect(total.locator('tr[class*="row-target"]')).toBeInViewport()
+  await expect(total.getByText('Approved')).toBeVisible()
+  await expect(total.getByRole('button', { name: 'Collapse unit' })).toHaveAttribute('aria-expanded', 'true')
 })
