@@ -478,15 +478,23 @@ describe('ReviewPage code navigation', () => {
   })
   const source: SourceFile = { path: 'app.py', side: 'head', commit: 'b', text: 'def total(items):\n    return sum(items)\n', url: null }
 
-  function serve({ toReview, linkedUnitId }: { toReview: Unit[]; linkedUnitId: number }) {
+  const changed: Unit = { ...unit, state: 'changed', approval_id: null, rows_approved: 0, todo: true, action: 'approve' }
+
+  function serve({ toReview, linkedUnitId, all = [unit] }: { toReview: Unit[]; linkedUnitId: number; all?: Unit[] }) {
+    let approved = false
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
         if (url === '/api/reviews/3') {
           return Promise.resolve(Response.json(reviewWithTitle('feat: totals')))
         }
+        if (url === '/api/reviews/3/approvals') {
+          approved = true
+          return Promise.resolve(Response.json({}))
+        }
         if (url.startsWith('/api/reviews/3/units?')) {
-          return Promise.resolve(Response.json(url.includes('filter=all') ? [unit] : toReview))
+          const lists = approved ? { all: [unit], toReview: [] } : { all, toReview }
+          return Promise.resolve(Response.json(url.includes('filter=all') ? lists.all : lists.toReview))
         }
         if (url.startsWith('/api/reviews/3/units/7/diff')) {
           return Promise.resolve(Response.json(diff))
@@ -531,8 +539,27 @@ describe('ReviewPage code navigation', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('expands the unit of a line hidden by the view when it was approved after every unit was listed', async () => {
+    window.localStorage.setItem('bussola.unitFilter', 'all')
+    serve({ toReview: [changed], all: [changed], linkedUnitId: 7 })
+    renderPage({ sidePanel: { label: 'conversation', count: 0, content: null } })
+    fireEvent.click(await screen.findByRole('tab', { name: 'To review' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => { expect(document.getElementById('unit-7')).not.toBeInTheDocument() })
+
+    fireEvent.click(await screen.findByText('the total'))
+
+    const card = within(await waitFor(() => {
+      const element = document.getElementById('unit-7')
+      expect(element).toHaveClass('focused')
+      return element as HTMLElement
+    }))
+    expect(await card.findByText('Approved')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Collapse unit' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('keeps the view when the unit of the line is already shown', async () => {
-    serve({ toReview: [{ ...unit, state: 'changed', todo: true, action: 'approve' }], linkedUnitId: 7 })
+    serve({ toReview: [changed], linkedUnitId: 7 })
     const search = await searchFor('total')
 
     fireEvent.click(await screen.findByText('the total'))
