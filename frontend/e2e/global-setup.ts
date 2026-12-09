@@ -74,10 +74,12 @@ export default async function globalSetup() {
   await assertPortFree()
   const root = mkdtempSync(join(tmpdir(), 'bussola-e2e-'))
   const repo = createRepository(root)
+  const home = join(root, 'home')
+  mkdirSync(home)
   mkdirSync(dirname(SERVER_LOG), { recursive: true })
   const log = openSync(SERVER_LOG, 'w')
   const server = spawn('uv', ['run', '--project', PROJECT_ROOT, 'bussola', 'serve', '--no-open', '--port', String(E2E_PORT), '--repo', repo], {
-    env: { ...process.env, BUSSOLA_DATA_DIR: join(root, 'data'), BUSSOLA_CONFIG_DIR: join(root, 'config'), BUSSOLA_TOKEN: E2E_TOKEN },
+    env: { ...process.env, HOME: home, BUSSOLA_DATA_DIR: join(root, 'data'), BUSSOLA_CONFIG_DIR: join(root, 'config'), BUSSOLA_TOKEN: E2E_TOKEN },
     stdio: ['ignore', log, log],
     detached: true,
   })
