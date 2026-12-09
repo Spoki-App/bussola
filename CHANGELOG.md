@@ -15,6 +15,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 ### Fixed
 
 - Cmd/Ctrl+click on a name defined or used in a unit of the pull request goes to that unit even when **To review**, **Since my last review**, the search or the impact filter hides it, showing all units again as a link does. The line links of the AI review and the AI chat do the same. Cmd/Ctrl+click opened the file in a window instead, even after choosing a result marked **in review** in the list ([#160](https://github.com/Spoki-App/bussola/issues/160)).
+- Cmd/Ctrl+click on a unit hidden by a filter expands it, as well as scrolling to it. When the unit had been approved since the list of all units was last loaded, it opened from that old list and then folded once the list caught up ([#184](https://github.com/Spoki-App/bussola/issues/184)).
 
 ## [0.4.0] - 2026-11-24
 

@@ -250,7 +250,7 @@ export function ReviewPage({ reviewId, extensions = {} }: Props) {
     if (shownUnits.has(unitId) && query === deferredQuery) {
       return true
     }
-    const allUnits = await queryClient.query({ ...unitsQuery(reviewId, revisionId, 'all'), staleTime: 'static' })
+    const allUnits = await queryClient.query({ ...unitsQuery(reviewId, revisionId, 'all'), staleTime: Infinity })
     if (!allUnits.some((unit) => unit.id === unitId)) {
       return false
     }
