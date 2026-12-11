@@ -1516,6 +1516,12 @@ button.side-panel-expand:hover:not(:disabled) {
   overflow-x: auto;
 }
 
+.unit-body-placeholder {
+  box-sizing: border-box;
+  height: calc(var(--diff-placeholder-lines) * 1.5em);
+  font-size: var(--code-size);
+}
+
 :root[data-diff-wrap='off'] .unit-body:has(> .diff-unified) {
   container-type: inline-size;
 }

@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -14,6 +14,8 @@ MIN_MATCHED_LINES = 3
 MIN_MATCHED_CHARACTERS = 60
 MIN_SIGNIFICANT_WORD_CHARACTERS = 4
 MAX_UNIT_LINES = 2000
+MAX_BLOCKS_PER_LINE = 50
+MAX_CANDIDATES = 20
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class _Block:
     lines: list[UnitLine]
     offsets: list[int]
     compact: list[str]
+    significant: list[bool]
 
 
 @dataclass(frozen=True)
@@ -61,7 +64,7 @@ def detect_moves(snapshots: Sequence[UnitSnapshot]) -> list[Move]:
         added += added_blocks
     index: defaultdict[str, list[_Block]] = defaultdict(list)
     for block in added:
-        for text in {text for text in block.compact if _is_significant(text)}:
+        for text in {text for text, significant in zip(block.compact, block.significant, strict=True) if significant}:
             index[text].append(block)
     candidates = [move for block in removed for move in _matches(block, index)]
     candidates.sort(key=lambda move: (-min(len(move.removed.lines), len(move.added.lines)), -move.similarity))
@@ -105,9 +108,10 @@ def _blocks(snapshot: UnitSnapshot) -> tuple[list[_Block], list[_Block]]:
 def _block(snapshot: UnitSnapshot, hunk: int, offsets: list[int], lines: list[UnitLine]) -> list[_Block]:
     kept = [offset for offset in offsets if _is_code(lines[offset].text)]
     compact = [without_spaces(lines[offset].text) for offset in kept]
-    if sum(1 for text in compact if _is_significant(text)) < MIN_MATCHED_LINES:
+    significant = [_is_significant(text) for text in compact]
+    if sum(significant) < MIN_MATCHED_LINES:
         return []
-    return [_Block(snapshot, hunk, lines, kept, compact)]
+    return [_Block(snapshot, hunk, lines, kept, compact, significant)]
 
 
 def _is_code(text: str) -> bool:
@@ -120,13 +124,22 @@ def _is_significant(text: str) -> bool:
 
 
 def _matches(removed: _Block, index: dict[str, list[_Block]]) -> Iterator[Move]:
-    candidates = {id(block): block for text in removed.compact for block in index.get(text, [])}
-    for block in candidates.values():
-        if block.snapshot.id == removed.snapshot.id and block.hunk == removed.hunk:
+    candidates: dict[int, _Block] = {}
+    shared_lines: Counter[int] = Counter()
+    for text in dict.fromkeys(removed.compact):
+        holders = index.get(text, [])
+        if len(holders) > MAX_BLOCKS_PER_LINE:
             continue
-        move = _compare(removed, block)
-        if move is not None:
-            yield move
+        for block in holders:
+            if block.snapshot.id != removed.snapshot.id or block.hunk != removed.hunk:
+                candidates[id(block)] = block
+                shared_lines[id(block)] += 1
+    closest = {key for key, _ in shared_lines.most_common(MAX_CANDIDATES)}
+    for key, block in candidates.items():
+        if key in closest:
+            move = _compare(removed, block)
+            if move is not None:
+                yield move
 
 
 def _compare(removed: _Block, added: _Block) -> Move | None:
@@ -137,7 +150,7 @@ def _compare(removed: _Block, added: _Block) -> Move | None:
     shared = sum(pair.ratio * (len(removed.compact[pair.removed]) + len(added.compact[pair.added])) for pair in pairs)
     total = sum(map(len, removed.compact[first.removed : last.removed + 1])) + sum(map(len, added.compact[first.added : last.added + 1]))
     similarity = shared / total
-    significant = sum(1 for pair in pairs if _is_significant(removed.compact[pair.removed]))
+    significant = sum(1 for pair in pairs if removed.significant[pair.removed])
     matched = sum(len(removed.compact[pair.removed]) for pair in pairs)
     if similarity < MIN_SIMILARITY or significant < MIN_MATCHED_LINES or matched < MIN_MATCHED_CHARACTERS:
         return None

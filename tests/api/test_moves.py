@@ -1,4 +1,5 @@
 import textwrap
+from typing import Any
 
 import pytest
 
@@ -98,6 +99,50 @@ def test_small_or_unrelated_blocks_are_not_moves(api: ApiClient, git_repo: GitFi
     review = api.start_review()
 
     assert moves(api, review) == []
+
+
+def test_lines_found_in_too_many_added_blocks_do_not_make_a_move(api: ApiClient, git_repo: GitFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(move_detection, "MAX_BLOCKS_PER_LINE", 2)
+    git_repo.commit({"cart.py": TOTAL})
+    git_repo.branch("feature")
+    git_repo.commit({"cart.py": "", **{f"copy_{index}.py": TOTAL for index in range(3)}})
+    review = api.start_review()
+
+    assert moves(api, review) == []
+
+
+def test_a_removed_block_is_compared_first_with_the_added_blocks_sharing_most_lines(
+    api: ApiClient, git_repo: GitFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(move_detection, "MAX_CANDIDATES", 1)
+    git_repo.commit({"cart.py": TOTAL})
+    git_repo.branch("feature")
+    decoy = "def decoy(items):\n    subtotal = sum(item.price * item.quantity for item in items)\n    print(subtotal)\n    return subtotal\n"
+    git_repo.commit({"cart.py": "", "a_decoy.py": decoy, "prices.py": TOTAL})
+    review = api.start_review()
+
+    [move] = moves(api, review)
+
+    assert move["added"]["path"] == "prices.py"
+
+
+def test_a_removed_block_is_compared_with_a_bounded_number_of_added_blocks(api: ApiClient, git_repo: GitFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(move_detection, "MAX_CANDIDATES", 3)
+    compared: list[None] = []
+    compare = vars(move_detection)["_compare"]
+
+    def counted(*args: Any) -> Any:
+        compared.append(None)
+        return compare(*args)
+
+    monkeypatch.setattr("bussola.review.moves._compare", counted)
+    git_repo.commit({"cart.py": TOTAL})
+    git_repo.branch("feature")
+    git_repo.commit({"cart.py": "", **{f"copy_{index}.py": TOTAL.replace("def total(", f"def total_{index}(") for index in range(10)}})
+    review = api.start_review()
+
+    assert len(moves(api, review)) == 1
+    assert len(compared) == 3
 
 
 def test_two_arbitrary_ranges_are_compared_line_by_line(api: ApiClient, git_repo: GitFixture) -> None:

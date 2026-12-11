@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { describeError } from '../api/client'
 import { useApprove, useRevoke, useRevokeSelections, useUnitDiff } from '../api/hooks'
@@ -6,9 +6,10 @@ import type { ApprovalAction, DiffMode, DiffRow, Unit, UnitDiff } from '../api/t
 import type { NavigationRequest } from '../api/navigation'
 import type { NavigationClick, ScreenPoint, UnitTarget } from '../review/codeNavigation'
 import { TARGET_ROW_SELECTOR, revealElement, unitElementId, useLinkedScroll, type FocusTarget } from '../review/linkFocus'
-import { unitTitle } from '../review/logic'
+import { estimatedDiffLines, unitTitle } from '../review/logic'
 import { ReviewLinkContext } from '../review/reviewLink'
 import { useAiDescription } from '../hooks/useAiDescription'
+import { useNearViewport } from '../hooks/useNearViewport'
 import type { LineLink } from '../markdown/lineLinks'
 import { dragSelection } from '../review/lineDrag'
 import { approvedSelections, clickRow, NO_SELECTION, rowKey, selectionRanges, type LineSelection } from '../review/selection'
@@ -73,6 +74,10 @@ function ActionIcon({ path }: { path: string }) {
 
 const MODE_LABELS: Record<DiffMode, string> = { approved: 'Approved → current', reviewed: 'Reviewed → current', base: 'Base → head' }
 
+function placeholderSize(unit: Unit, height: number | null): CSSProperties {
+  return height === null ? ({ '--diff-placeholder-lines': estimatedDiffLines(unit) } as CSSProperties) : { height }
+}
+
 function targetLine(target: LineLink | undefined, linked: FocusTarget | undefined): TargetLine | undefined {
   if (target) {
     return { side: target.side === 'base' ? 'old' : 'new', line: target.line }
@@ -109,13 +114,21 @@ export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused
     }
   }
   const [{ selected }, setSelection] = useState<LineSelection>(NO_SELECTION)
-  const diff = useUnitDiff(reviewId, unit, mode, expanded)
+  const [edited, setEdited] = useState(false)
+  const { ref: bodyRef, near, height: bodyHeight } = useNearViewport()
+  const [linkHeld, setLinkHeld] = useState(false)
+  const pinned = focused || linkHeld || edited || navigationTarget !== undefined || lineLink !== undefined || selected.size > 0
+  const shown = near || pinned
+  const diff = useUnitDiff(reviewId, unit, mode, expanded && shown)
+  const { ref: linkedRef, linked } = useLinkedScroll<HTMLElement>(unitElementId(unit.id), unit.id, expanded && !diff.isPending)
+  if (linked !== linkHeld) {
+    setLinkHeld(linked)
+  }
   const [selectionRows, setSelectionRows] = useState(diff.data?.rows)
   if (selectionRows !== diff.data?.rows) {
     setSelectionRows(diff.data?.rows)
     setSelection(NO_SELECTION)
   }
-  const { ref: linkedRef, linked } = useLinkedScroll<HTMLElement>(unitElementId(unit.id), unit.id, expanded && !diff.isPending)
   if (linked && !expanded) {
     setExpanded(true)
   }
@@ -310,8 +323,9 @@ export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused
       {failure && <ErrorNote message={describeError(failure)} />}
       {canDescribe && describeNotice && <ErrorNote message={describeNotice} />}
       {!expanded && (ai.pending || ai.error) && <AiDescription repoId={repoId} ai={ai} />}
-      {expanded && (
-        <div className="unit-body">
+      {expanded && !shown && <div ref={bodyRef} className="unit-body unit-body-placeholder" style={placeholderSize(unit, bodyHeight)} />}
+      {expanded && shown && (
+        <div ref={bodyRef} className="unit-body" onInput={() => { setEdited(true) }}>
           <AiDescription repoId={repoId} ai={ai} onLineLink={showLine} />
           {diff.data?.approved_text_unavailable && <p className="diff-note">The approved version is too large to keep, so only the base diff is available.</p>}
           {unit.row_approvable && unit.todo && <p className="hint">Click changed lines to select them, shift-click to extend or drag over the line numbers, then approve the selection.</p>}
@@ -337,7 +351,7 @@ export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused
           )}
         </div>
       )}
-      {expanded && diff.data && !diff.data.binary && (
+      {expanded && shown && diff.data && !diff.data.binary && (
         <div className="unit-tools">
           <DiffWrapButton />
         </div>

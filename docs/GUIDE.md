@@ -93,6 +93,8 @@ Long lines in the diff wrap by default. A wrapped line keeps the indentation of 
 
 Units that still need review start open and the others closed. Approving a unit closes its card, and a card opens again when its unit needs review again (approval revoked, or new changes).
 
+An open unit loads and draws its diff only when it comes near the screen, and puts it away again once it is a few screens off, keeping its height so the page does not jump; it keeps its diff while it has the focus, a selection, text you are writing or a link to it. A pull request with thousands of units opens as fast as a small one, and the browser's own find (Cmd/Ctrl+F) looks only in the diffs near the screen: use the box next to the unit filter to find a unit by name or path.
+
 The approve button at the right of a unit's header is an icon, named in its tooltip: a check mark for **Approve**, a check mark with an arrow for **Approve under this name** (a renamed or moved unit) and a bin for **Confirm removal**. The buttons stay next to the unit's name, and the name gives way first: when the card is narrow the name is cut, the labels after it move to a second line when the name would get shorter than about 20 characters, and the text buttons, such as the diff mode and **Revoke lines**, wrap among themselves only when the name and its labels cannot get any narrower. The buttons move below the name only when even the shortest name and the buttons do not fit side by side, as on a phone. When **Describe** cannot start, the reason is shown under the header.
 
 | State | Meaning |
