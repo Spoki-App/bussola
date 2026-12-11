@@ -90,3 +90,9 @@ export function unitTitle(unit: Pick<Unit, 'qualified_name' | 'kind'>): string {
 export function shortSha(sha: string): string {
   return sha.slice(0, 8)
 }
+
+const UNKNOWN_DIFF_LINES = 8
+
+export function estimatedDiffLines(unit: Pick<Unit, 'head_start' | 'head_end'>): number {
+  return unit.head_start === null || unit.head_end === null ? UNKNOWN_DIFF_LINES : Math.max(unit.head_end - unit.head_start + 1, 1)
+}
