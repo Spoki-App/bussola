@@ -27,6 +27,7 @@ from bussola.updates import (
     read_cache,
     update_check_enabled,
 )
+from tests.apiclient import ApiClient
 from tests.gitrepo import GitFixture
 
 NOW = 1_800_000_000.0
@@ -243,6 +244,33 @@ def test_the_configuration_file_turns_the_check_off(tmp_path: Path, monkeypatch:
     assert update_check_enabled(config) is enabled
 
 
+@pytest.mark.parametrize("section", ["[updates]\nchek = false\n", '[updates]\ncheck = "maybe"\n'])
+def test_saving_the_ai_settings_refuses_to_drop_an_invalid_update_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, section: str) -> None:
+    monkeypatch.delenv("BUSSOLA_UPDATE_CHECK")
+    config = tmp_path / "config.toml"
+    original = f'[ai]\nprovider = "claude-code"\n\n{section}'
+    config.write_text(original)
+
+    with pytest.raises(ValueError, match=r"Fix \[updates\] in .*config\.toml before saving"):
+        save_user_ai_config(config, UserAiConfig(model="claude-opus-5-5"))
+
+    assert config.read_text() == original
+    assert update_check_enabled(config) is False
+
+
+def test_the_settings_page_names_an_invalid_update_setting_instead_of_saving(tmp_path: Path, git_repo: GitFixture, data_dir: Path) -> None:
+    config = tmp_path / "config.toml"
+    original = '[ai]\nprovider = "claude-code"\n\n[updates]\nchek = false\n'
+    config.write_text(original)
+    api = ApiClient.create(git_repo, data_dir, config_file=config)
+
+    body = api.call("PUT", "/ai/config", 400, {"provider": "claude-code", "model": "claude-opus-5-5"})
+
+    assert "Fix [updates] in" in body["detail"]
+    assert "chek" in body["detail"]
+    assert config.read_text() == original
+
+
 def test_saving_the_ai_settings_keeps_the_update_setting(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     config.write_text('[ai]\nprovider = "claude-code"\n\n[updates]\ncheck = false\n')
@@ -251,6 +279,15 @@ def test_saving_the_ai_settings_keeps_the_update_setting(tmp_path: Path) -> None
 
     assert load_user_config(config).updates.check is False
     assert load_user_config(config).ai.model == "claude-opus-5-5"
+
+
+def test_saving_the_ai_settings_keeps_an_update_setting_written_as_no(tmp_path: Path) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text('[updates]\ncheck = "no"\n')
+
+    save_user_ai_config(config, UserAiConfig(model="claude-opus-5-5"))
+
+    assert load_user_config(config).updates.check is False
 
 
 class PyPIHandler(BaseHTTPRequestHandler):

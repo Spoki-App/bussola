@@ -80,7 +80,7 @@ Then restart `bussola serve`.
   check = false
   ```
 
-  Either takes effect at the next start. bussola also skips the check when `config.toml` cannot be read, so a mistake in it never turns the check back on. With the check off, no update bar is shown and bussola never runs an update.
+  Either takes effect at the next start. bussola also skips the check when `config.toml` cannot be read, and **Save** in the AI settings refuses to rewrite a file whose `[updates]` section has a mistake, naming it, so a mistake never turns the check back on. With the check off, no update bar is shown and bussola never runs an update.
 
 ## Usage
 

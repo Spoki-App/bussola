@@ -246,9 +246,13 @@ def save_user_ai_config(path: Path, ai: UserAiConfig) -> None:
 
 def _saved_updates(path: Path) -> UpdatesConfig:
     try:
-        return UpdatesConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8")).get("updates", {}))
+        saved = tomllib.loads(path.read_text(encoding="utf-8")).get("updates", {})
     except (OSError, ValueError):
         return UpdatesConfig()
+    try:
+        return UpdatesConfig.model_validate(saved)
+    except ValidationError as error:
+        raise ValueError(f"Fix [updates] in {path} before saving: {describe_validation_error(error)}") from error
 
 
 def _toml_values(values: Mapping[str, object]) -> list[str]:
