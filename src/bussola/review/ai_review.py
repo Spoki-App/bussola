@@ -48,8 +48,7 @@ UNRATED_ORDER = IMPACT_ORDER[Impact.MEDIUM]
 MAX_FINDING_CHARACTERS = MAX_BODY_LENGTH - 1_000
 CLIPPED_COMMENT = "\n\n[The rest of this comment was too long to keep.]"
 MAX_TITLE_CHARACTERS = 120
-MAX_PROMPT_CODE_CHARACTERS = 1_500_000
-LARGE_GROUP_CODE_CHARACTERS = 400_000
+PART_CODE_CHARACTERS = 400_000
 
 type RaisedKey = tuple[str, str | None, str | None, str | None, int | None, str]
 
@@ -195,6 +194,8 @@ class AiReviewProgress:
     done: int = 0
     total: int = 0
     lookups: int = 0
+    part: int = 0
+    parts: int = 0
 
 
 @dataclass(frozen=True)
@@ -282,19 +283,19 @@ def _run(job: AiReviewJob, record: "_RunRecord") -> AiReviewOutcome:
     record.followed(rules, rules_error)
     rule_lines = [line for rule in rules if rule.text for line in marked("rules", f"From {rule.path}:\n{rule.text}", clip=False)]
     code_limit = None if job.limit is None else job.limit - sum(len(rule.text) for rule in rules)
-    if job.limit is None and sum(costs.values()) > MAX_PROMPT_CODE_CHARACTERS:
-        clip, code_limit = True, LARGE_GROUP_CODE_CHARACTERS
+    if job.limit is None and sum(costs.values()) > PART_CODE_CHARACTERS:
+        clip, code_limit = True, PART_CODE_CHARACTERS
         costs = {unit.id: len(unit_prompt(unit, numbered=True)) for unit in pending}
     groups = review_groups(snapshots, pending, impacts, costs, code_limit)
     done = [0, *accumulate(len(group) for group in groups)]
-    progress = _ReviewProgress(job.report, len(pending))
-    progress.reviewed(0)
+    progress = _ReviewProgress(job.report, len(pending), len(groups))
+    progress.reviewed(0, 0)
     if groups:
         job.tools.prepare()
     reviewer = _GroupReviewer(job, snapshots, ai_reviewer(context, job.runner.provider), progress, record, impacts, clip, len(groups) > 1, rule_lines)
     context.store.commit()
     outcome: BatchResult[int, tuple[int, int]] = run_batch(
-        range(len(groups)), lambda index: reviewer.review(groups[index]), cancellation, lambda batch: progress.reviewed(done[batch.done])
+        range(len(groups)), lambda index: reviewer.review(groups[index]), cancellation, lambda batch: progress.reviewed(done[batch.done], batch.done)
     )
     return AiReviewOutcome(
         reviewed=sum(reviewed for _, reviewed in outcome.results.values()),
@@ -353,22 +354,28 @@ def ai_reviewer(context: ReviewContext, provider: AiProvider) -> Reviewer:
 
 
 class _ReviewProgress:
-    def __init__(self, report: Callable[[AiReviewProgress], None], total: int) -> None:
+    def __init__(self, report: Callable[[AiReviewProgress], None], total: int, parts: int) -> None:
         self._report = report
         self._total = total
+        self._parts = parts
         self._done = 0
+        self._finished = 0
         self._lookups = 0
         self._lock = threading.Lock()
 
-    def reviewed(self, done: int) -> None:
+    def reviewed(self, done: int, finished: int) -> None:
         with self._lock:
-            self._done = done
-            self._report(AiReviewProgress(AiReviewPhase.REVIEWING, self._done, self._total, self._lookups))
+            self._done, self._finished = done, finished
+            self._send()
 
     def looked_up(self) -> None:
         with self._lock:
             self._lookups += 1
-            self._report(AiReviewProgress(AiReviewPhase.REVIEWING, self._done, self._total, self._lookups))
+            self._send()
+
+    def _send(self) -> None:
+        part = min(self._finished + 1, self._parts)
+        self._report(AiReviewProgress(AiReviewPhase.REVIEWING, self._done, self._total, self._lookups, part, self._parts))
 
 
 class RunStatus(StrEnum):

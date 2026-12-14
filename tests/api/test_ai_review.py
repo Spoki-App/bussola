@@ -148,8 +148,7 @@ def test_with_a_limit_a_large_pull_request_is_reviewed_in_groups_with_the_highes
 def test_a_pull_request_too_large_for_one_prompt_is_reviewed_in_parts_with_its_code(
     billing: GitFixture, data_dir: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("bussola.review.ai_review.MAX_PROMPT_CODE_CHARACTERS", 1)
-    monkeypatch.setattr("bussola.review.ai_review.LARGE_GROUP_CODE_CHARACTERS", 1)
+    monkeypatch.setattr("bussola.review.ai_review.PART_CODE_CHARACTERS", 1)
     provider = FakeProvider(NOTHING, {"findings": [finding(6, "The shop name changed.")]})
     api = client(billing, data_dir, config_file, provider)
     review_id = api.start_review()
@@ -181,7 +180,7 @@ def test_a_pull_request_in_one_part_does_not_list_its_units_twice(billing: GitFi
 def test_with_a_limit_a_large_pull_request_still_sends_its_code(
     billing: GitFixture, data_dir: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("bussola.review.ai_review.MAX_PROMPT_CODE_CHARACTERS", 1)
+    monkeypatch.setattr("bussola.review.ai_review.PART_CODE_CHARACTERS", 1)
     limit(config_file, 10)
     provider = FakeProvider(NOTHING, NOTHING)
     api = client(billing, data_dir, config_file, provider)
@@ -271,6 +270,8 @@ def test_running_again_reviews_only_the_units_changed_since_the_last_ai_review(b
         "done": 0,
         "total": 0,
         "lookups": 0,
+        "part": 0,
+        "parts": 0,
         "units": 2,
         "reviewed_units": 2,
         "runs": 2,
@@ -338,7 +339,7 @@ def test_progress_is_reported_and_cancelling_keeps_the_findings_already_made(bil
     wait_for_requests(provider, 2)
 
     status = api.call("GET", f"/reviews/{review_id}/ai-review")
-    assert (status["running"], status["phase"], status["done"], status["total"]) == (True, "reviewing", 1, 2)
+    assert (status["running"], status["phase"], status["done"], status["total"], status["part"], status["parts"]) == (True, "reviewing", 1, 2, 2, 2)
     assert run(api, review_id, 409)["detail"] == "An AI review of this pull request is already running"
     assert api.call("POST", f"/reviews/{review_id}/ai-review/cancel")["cancelled"] is True
     running.join(WAIT_SECONDS)
@@ -351,6 +352,9 @@ def test_progress_is_reported_and_cancelling_keeps_the_findings_already_made(bil
     assert [thread["comments"][0]["body"] for thread in ai_threads(api, review_id)] == [comment("Hard-coded rate.")]
     assert api.call("GET", f"/reviews/{review_id}/ai-review")["running"] is False
     assert api.call("POST", f"/reviews/{review_id}/ai-review/cancel")["cancelled"] is False
+    assert api.call("GET", f"/reviews/{review_id}/ai-review")["reviewed_units"] == 1
+    assert run(api, review_id)["reviewed"] == 1
+    assert "Name: total" not in reviews(provider)[-1].prompt
 
 
 def test_an_unreachable_provider_fails_the_review(billing: GitFixture, data_dir: Path, config_file: Path) -> None:

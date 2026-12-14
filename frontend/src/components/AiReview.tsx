@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { describeError } from '../api/client'
 import type { AiReviewState } from '../hooks/useAiReview'
 import type { CodeTarget } from '../hooks/useCodeNavigation'
-import { aiReviewCoverage, aiReviewProgress, aiReviewSummary } from '../review/aiReview'
+import { aiReviewCoverage, aiReviewProgress, aiReviewSummary, CANCEL_AI_REVIEW } from '../review/aiReview'
 import { plural } from '../review/text'
 import { AiActionButton } from './AiActionButton'
 import { AiReviewDetails } from './AiReviewDetails'
@@ -34,7 +34,7 @@ export function AiReview({ reviewId, repoId, review, onShowLine }: Props) {
           <Spinner />
           {aiReviewProgress(review.status)}
         </span>
-        <button type="button" onClick={review.cancel}>
+        <button type="button" title={CANCEL_AI_REVIEW} onClick={review.cancel}>
           Cancel
         </button>
         {details}

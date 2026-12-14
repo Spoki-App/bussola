@@ -6,7 +6,8 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
-- **AI review** of a very large pull request takes far fewer calls and tokens. Instead of parts of 15 units that each showed only definitions and made the model open every unit through a lookup, it sends the code itself in parts of about 400,000 characters: a pull request of 3,688 units went from 250 calls to 13. A changed unit too large to show whole, such as a big data file, is sent as its changed lines instead of two clipped sides that could leave the change out, and the list of changed units is shorter, one line per file, and is shared by every part so the prompt cache can reuse it.
+- **AI review** of a very large pull request takes far fewer calls and tokens. Instead of parts of 15 units that each showed only definitions and made the model open every unit through a lookup, it sends the code itself in parts of at most 400,000 characters, the default for any pull request larger than that: a pull request of 3,688 units went from 250 calls to 13. A changed unit too large to show whole, such as a big data file, is sent as its changed lines instead of two clipped sides that could leave the change out, and the list of changed units is shorter, one line per file, and is shared by every part so the prompt cache can reuse it.
+- While an **AI review** runs in several parts, the progress names the part (**AI review, part 2 of 13**), and **Cancel** says in its tooltip and in the result that the part still running is not kept and its units are reviewed by the next **AI review**. Units of a cancelled part used to look as if the review had never started them.
 
 ## [0.5.0] - 2026-12-14
 

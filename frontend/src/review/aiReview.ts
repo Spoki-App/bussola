@@ -6,13 +6,18 @@ export function aiReviewProgress(status: AiReviewStatus | null): string {
     return 'Starting the AI review...'
   }
   const count = `${String(status.done)} of ${plural(status.total, 'unit')}`
-  return status.lookups > 0 ? `AI review: ${count} reviewed, ${plural(status.lookups, 'code lookup')} so far...` : `AI review: ${count} reviewed...`
+  const label = status.parts > 1 ? `AI review, part ${String(status.part)} of ${String(status.parts)}` : 'AI review'
+  return status.lookups > 0 ? `${label}: ${count} reviewed, ${plural(status.lookups, 'code lookup')} so far...` : `${label}: ${count} reviewed...`
 }
+
+export const CANCEL_AI_REVIEW =
+  'Stop the AI review now. What the finished parts found is kept; the part still running is lost, and the next AI review reviews its units.'
+
 
 export function aiReviewSummary(result: AiReviewResult): string {
   const reviewed = `${plural(result.reviewed, 'unit')} reviewed, ${plural(result.findings, 'finding')} added as threads.`
   if (result.cancelled) {
-    return `Cancelled, ${reviewed}`
+    return `Cancelled, ${reviewed} The part that was still running is not kept: the next AI review reviews its units.`
   }
   if (result.reviewed === 0 && result.failed === 0) {
     return 'No unit changed since the last AI review.'
