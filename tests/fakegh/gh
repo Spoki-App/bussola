@@ -74,6 +74,8 @@ def api(args, state, payload):
     if FILES.match(endpoint):
         return [state["files"]]
     if REVIEWS.match(endpoint):
+        if any(item["body"] in state.get("refused_comments", []) for item in payload.get("comments", [])):
+            fail("Unprocessable Entity: pull_request_review_thread.line must be part of the diff (HTTP 422)")
         state["next_id"] += 1
         review_id = state["next_id"]
         state["review_comments"][str(review_id)] = [new_comment(state, item) for item in payload.get("comments", [])]

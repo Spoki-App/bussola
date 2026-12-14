@@ -201,7 +201,9 @@ class _Publisher:
             self.stopped = str(error)
             return None
         except ForgeError as error:
-            self.outcomes.extend(Outcome(_ids(comments), PublishStatus.FAILED, str(error)) for comments, _ in [*plan.inline, *plan.body_parts])
+            reported = {comment_id for outcome in self.outcomes for comment_id in outcome.comment_ids}
+            unreported = [comments for comments, _ in [*plan.inline, *plan.body_parts] if not reported.intersection(_ids(comments))]
+            self.fail(unreported, error)
             return None
 
     def submit(self, plan: PublishPlan, verdict: ReviewVerdict) -> str | None:
@@ -215,11 +217,16 @@ class _Publisher:
             submission = ReviewSubmission(self.commit_id, body if last else "", [item for _, item in batch], verdict.event if last else ReviewEvent.COMMENT)
             try:
                 submitted = self.adapter.submit_review(self.link.repository, self.link.pr_number, submission)
-            except ForgeError as error:
+            except RateLimitError as error:
                 if index == 0:
                     raise
                 self.stopped = str(error)
                 return review_url
+            except ForgeError as error:
+                if last:
+                    raise
+                self.fail([comments for comments, _ in batch], error)
+                continue
             for (comments, _), remote in zip(batch, submitted.comments, strict=False):
                 self.record(comments, remote)
                 self.outcomes.append(Outcome(_ids(comments), PublishStatus.PUBLISHED, "Review comment", remote.url))
@@ -227,6 +234,9 @@ class _Publisher:
             if last:
                 self.record_body_parts(plan, submitted)
         return review_url
+
+    def fail(self, groups: list[list[Comment]], error: ForgeError) -> None:
+        self.outcomes.extend(Outcome(_ids(comments), PublishStatus.FAILED, str(error)) for comments in groups)
 
     def record_body_parts(self, plan: PublishPlan, submitted: SubmittedReview) -> None:
         for comments, _ in plan.body_parts:

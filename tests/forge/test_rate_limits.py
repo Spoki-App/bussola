@@ -151,6 +151,47 @@ def test_a_partly_sent_review_keeps_the_rest_queued_and_sends_each_comment_once(
     assert finished["unsent_comments"] == 0
 
 
+@pytest.mark.usefixtures("small_batches")
+def test_a_refused_part_fails_its_comments_and_the_rest_of_the_review_still_goes_out(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
+    review = linked_review_with_comments(api, git_repo, fake_gh, BODIES)
+    fake_gh.configure(refused_comments=["Three"])
+
+    result = submit(api, review, "REQUEST_CHANGES", "Please fix")
+
+    statuses = [outcome["status"] for outcome in result["published"]["outcomes"]]
+    assert statuses == ["published", "published", "failed", "failed", "published"]
+    assert "422" in result["published"]["outcomes"][2]["detail"]
+    assert result["published"]["stopped"] is None
+    assert fake_gh.api_posts("/reviews")[-1]["input"]["event"] == "REQUEST_CHANGES"
+    assert created_review_comments(fake_gh) == ["One", "Two", "Five"]
+    assert result["unsent_comments"] == 2
+
+
+@pytest.mark.usefixtures("small_batches")
+def test_a_refused_last_part_shows_the_error_and_keeps_only_its_comments_unsent(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
+    review = linked_review_with_comments(api, git_repo, fake_gh, BODIES)
+    fake_gh.configure(refused_comments=["Five"])
+
+    error = submit(api, review, "APPROVE", expected=502)
+
+    assert "422" in error["detail"]
+    assert created_review_comments(fake_gh) == ["One", "Two", "Three", "Four"]
+    assert unsent(api, review) == 1
+
+
+@pytest.mark.usefixtures("small_batches")
+def test_a_sync_reports_only_the_comments_of_a_refused_last_part_as_failed(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
+    review = linked_review_with_comments(api, git_repo, fake_gh, BODIES)
+    fake_gh.configure(refused_comments=["Five"])
+
+    result = api.call("POST", f"/reviews/{review}/sync")
+
+    statuses = [outcome["status"] for outcome in result["published"]["outcomes"]]
+    assert statuses == ["published"] * 4 + ["failed"]
+    assert result["published"]["stopped"] is None
+    assert result["unsent_comments"] == 1
+
+
 def test_a_rate_limited_sync_sends_what_it_can_and_the_next_sync_sends_the_rest(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
     review = setup_review(api, git_repo, fake_gh)
     link(api, review)

@@ -41,6 +41,8 @@ export function useSubmitReview(reviewId: number) {
       if (result.published.review_url && !result.published.stopped) {
         client.setQueryData<ForgeOverview>(forgeKey(reviewId), (overview) => overview && { ...overview, viewer_reviewed_at: new Date().toISOString() })
       }
+    },
+    onSettled: () => {
       void invalidate(client, [keys.review(reviewId), threadsKey(reviewId), githubSyncKey(reviewId)])
     },
   })
