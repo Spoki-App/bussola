@@ -448,6 +448,10 @@ def test_a_restart_waits_for_a_successful_update_and_warns_before_stopping_ai_wo
     client.post("/api/updates/install")
     assert wait_for_job(client)["state"] == "succeeded"
     assert client.post("/api/updates/restart", json={}).json()["detail"] == "bussola was not started with `bussola serve`, so restart it by hand"
+    with application.state.bussola.ai_calls.start("review-0") as kept:
+        refused = client.post("/api/updates/restart", json={"force": True})
+        assert (refused.status_code, refused.json()["detail"]) == (409, "bussola was not started with `bussola serve`, so restart it by hand")
+        assert not kept.cancelled
     updates.restarter.bind(lambda: stops.append(True))
 
     with application.state.bussola.ai_calls.start("review-1") as cancellation:

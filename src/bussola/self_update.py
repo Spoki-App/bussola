@@ -32,6 +32,7 @@ INSTALL_TIMEOUT_SECONDS = 600.0
 VERSION_TIMEOUT_SECONDS = 30.0
 KILL_GRACE_SECONDS = 5.0
 OWN_PROCESS_GROUP = sys.platform != "win32"
+NOT_SERVED = "bussola was not started with `bussola serve`, so restart it by hand"
 MAX_OUTPUT_CHARACTERS = 64_000
 RESTART_GRACE_SECONDS = 30.0
 FILE_SCHEME = "file"
@@ -364,7 +365,7 @@ class Restarter:
         with self._lock:
             stop = self._stop
             if stop is None:
-                raise ConflictError("bussola was not started with `bussola serve`, so restart it by hand")
+                raise ConflictError(NOT_SERVED)
             self._requested = True
         stop()
 
