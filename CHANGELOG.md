@@ -4,6 +4,8 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Added
 
 - bussola tells you when a newer version is out, so you no longer run an old one without knowing. Once a day, in the background, it asks PyPI for the latest version; when it is newer than the running one, a bar at the top of the page names it, and **Read more** opens the release notes of every version since the running one with the command to update from a terminal (`uv tool upgrade bussola`, or `pipx upgrade bussola` when installed with pipx) and a copy button; the notes are loaded from the GitHub releases only when opened. `bussola serve` prints the same line at start. **Dismiss** hides the bar until the next version. The answer is cached in the data directory for a day, startup never waits for it, and when offline or refused nothing is shown. `BUSSOLA_UPDATE_CHECK=0` or `check = false` under `[updates]` in `config.toml` turns it off.
