@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DiffRow, Unit, UnitDiff, UnitState } from '../api/types'
 import { LinkScrollContext, createLinkScroll } from '../review/linkFocus'
 import { ReviewLinkContext, reviewLinkMaker } from '../review/reviewLink'
+import { bringNear, installIntersectionObserver, sendFar } from '../test/intersectionObserver'
 import { UnitCard } from './UnitCard'
 
 function unit(state: UnitState, overrides: Partial<Unit> = {}): Unit {
@@ -294,5 +295,104 @@ describe('UnitCard', () => {
       icons.add(button.querySelector('svg path')?.getAttribute('d'))
     }
     expect(icons.size).toBe(3)
+  })
+
+  describe('on a long review', () => {
+    const diff: UnitDiff = {
+      unit_id: 1,
+      mode: 'base',
+      available_modes: ['base'],
+      approved_text_unavailable: false,
+      binary: false,
+      unified: 'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n',
+      rows: [
+        { change: 'context', old_index: 0, new_index: 0, old_line: 1, new_line: 1, text: 'TOTAL = 0', row_hash: null, approved: false, selection_id: null, placeholder: false },
+        { change: 'added', old_index: null, new_index: 1, old_line: null, new_line: 2, text: 'LIMIT = 1', row_hash: 'LIMIT = 1', approved: false, selection_id: null, placeholder: false },
+      ],
+    }
+
+    function stubDiffs() {
+      const fetchMock = vi.fn((url: string) => (url.includes('/diff') ? Promise.resolve(Response.json(diff)) : new Promise<never>(() => undefined)))
+      vi.stubGlobal('fetch', fetchMock)
+      installIntersectionObserver()
+      return () => fetchMock.mock.calls.filter(([url]) => url.includes('/diff')).length
+    }
+
+    function renderCard(focused = false) {
+      return render(
+        <QueryClientProvider client={new QueryClient()}>
+          <UnitCard reviewId={1} repoId={1} unit={unit('new', { head_start: 10, head_end: 21 })} focused={focused} onFocus={() => undefined} register={() => undefined} />
+        </QueryClientProvider>,
+      )
+    }
+
+    function codeCell(container: HTMLElement): Element | undefined {
+      return [...container.querySelectorAll('td.diff-code')].find((cell) => cell.textContent === 'LIMIT = 1')
+    }
+
+    async function diffShown(container: HTMLElement): Promise<Element> {
+      await waitFor(() => { expect(codeCell(container)).toBeDefined() })
+      return codeCell(container) as Element
+    }
+
+    function body(container: HTMLElement): HTMLElement {
+      const element = container.querySelector<HTMLElement>('.unit-body')
+      if (!element) {
+        throw new Error('no unit body')
+      }
+      return element
+    }
+
+    it('loads and shows its diff only once it comes near the screen', async () => {
+      const diffRequests = stubDiffs()
+      const { container } = renderCard()
+
+      expect(body(container)).toHaveClass('unit-body-placeholder')
+      expect(body(container).style.getPropertyValue('--diff-placeholder-lines')).toBe('12')
+      expect(diffRequests()).toBe(0)
+
+      act(() => { bringNear(body(container)) })
+
+      await diffShown(container)
+      expect(diffRequests()).toBe(1)
+    })
+
+    it('puts its diff away when far off the screen, keeps its height and shows it again at once', async () => {
+      stubDiffs()
+      const { container } = renderCard()
+      act(() => { bringNear(body(container)) })
+      await diffShown(container)
+
+      act(() => { sendFar(body(container), 240) })
+
+      expect(codeCell(container)).toBeUndefined()
+      expect(body(container)).toHaveClass('unit-body-placeholder')
+      expect(body(container).style.height).toBe('240px')
+
+      act(() => { bringNear(body(container)) })
+      expect(codeCell(container)).toBeDefined()
+    })
+
+    it('keeps the diff of the focused unit even far off the screen', async () => {
+      const diffRequests = stubDiffs()
+      const { container } = renderCard(true)
+
+      await diffShown(container)
+      act(() => { sendFar(body(container), 240) })
+
+      expect(codeCell(container)).toBeDefined()
+      expect(diffRequests()).toBe(1)
+    })
+
+    it('keeps a diff where something is being written', async () => {
+      stubDiffs()
+      const { container } = renderCard()
+      act(() => { bringNear(body(container)) })
+      fireEvent.input(await diffShown(container))
+
+      act(() => { sendFar(body(container), 240) })
+
+      expect(codeCell(container)).toBeDefined()
+    })
   })
 })

@@ -35,7 +35,11 @@ export function invalidate(client: QueryClient, queryKeys: readonly QueryKey[]) 
 
 export function useInvalidatingMutation<TArgs, TResult>(queryKeys: readonly QueryKey[], mutationFn: (args: TArgs) => Promise<TResult>) {
   const client = useQueryClient()
-  return useMutation({ mutationFn, onSuccess: () => invalidate(client, queryKeys) })
+  return useMutation({
+    mutationFn,
+    onMutate: () => Promise.all(queryKeys.map((queryKey) => client.cancelQueries({ queryKey }))),
+    onSuccess: () => invalidate(client, queryKeys),
+  })
 }
 
 function diffVersion(unit: Unit): string {

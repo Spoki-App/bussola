@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Unit, UnitState } from '../api/types'
-import { focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, unitTitle } from './logic'
+import { estimatedDiffLines, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, unitTitle } from './logic'
 
 function unit(id: number, path: string, state: UnitState, qualifiedName = `f${String(id)}`): Unit {
   return {
@@ -93,5 +93,13 @@ describe('unit filter', () => {
     expect(loadUnitFilter()).toBe('since_last')
     window.localStorage.setItem('bussola.unitFilter', 'bogus')
     expect(loadUnitFilter()).toBe('all')
+  })
+})
+
+describe('estimatedDiffLines', () => {
+  it('counts the lines of the unit in the head, or a few when it has none there', () => {
+    expect(estimatedDiffLines({ head_start: 10, head_end: 21 })).toBe(12)
+    expect(estimatedDiffLines({ head_start: 4, head_end: 4 })).toBe(1)
+    expect(estimatedDiffLines({ head_start: null, head_end: null })).toBe(8)
   })
 })

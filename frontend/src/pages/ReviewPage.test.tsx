@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceFile } from '../api/navigation'
 import type { AiChatMessage, MergeOptions, ReviewDetail, SyncResult, Unit, UnitDiff } from '../api/types'
 import type { PendingLink } from '../review/linkFocus'
+import { bringNear, installIntersectionObserver } from '../test/intersectionObserver'
 import { ReviewPage, type ReviewExtensions } from './ReviewPage'
 
 const revision = { id: 2, number: 1, head_sha: 'b', base_sha: 'a', merge_base_sha: 'a', created_at: '2026-11-04T10:00:00Z' }
@@ -579,5 +580,103 @@ describe('ReviewPage code navigation', () => {
     expect(await within(modal).findByRole('region', { name: 'Source of app.py' })).toHaveTextContent('def total(items):')
     expect(screen.getByRole('tab', { name: 'To review' })).toHaveAttribute('aria-selected', 'true')
     expect(search).toHaveValue('nothing matches')
+  })
+})
+
+describe('ReviewPage on a very large pull request', () => {
+  const FILES = 30
+  const UNITS_PER_FILE = 10
+
+  function largeUnit(id: number): Unit {
+    const file = Math.floor(id / UNITS_PER_FILE)
+    return {
+      id,
+      revision_id: 2,
+      path: `pkg/module_${String(file)}.py`,
+      old_path: null,
+      module: `pkg.module_${String(file)}`,
+      kind: 'function',
+      qualified_name: `function_${String(id)}`,
+      state: 'new',
+      change_type: 'added',
+      base_changed: false,
+      approval_id: null,
+      row_approvable: true,
+      rows_total: 0,
+      rows_approved: 0,
+      binary: false,
+      image: false,
+      todo: true,
+      action: 'approve',
+      open_threads: 0,
+      head_start: 1 + (id % UNITS_PER_FILE) * 20,
+      head_end: 18 + (id % UNITS_PER_FILE) * 20,
+    }
+  }
+
+  function serveLargeReview() {
+    const units = Array.from({ length: FILES * UNITS_PER_FILE }, (_, id) => largeUnit(id))
+    const diffUrls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/reviews/3') {
+          return Promise.resolve(Response.json(reviewWithTitle('feat: everything at once')))
+        }
+        if (url.startsWith('/api/reviews/3/units?')) {
+          return Promise.resolve(Response.json(units))
+        }
+        const diff = /^\/api\/reviews\/3\/units\/(\d+)\/diff/.exec(url)
+        if (diff) {
+          diffUrls.push(url)
+          const row = (change: 'context' | 'added', index: number, text: string) => ({
+            change,
+            old_index: change === 'added' ? null : index,
+            new_index: index,
+            old_line: change === 'added' ? null : index + 1,
+            new_line: index + 1,
+            text,
+            row_hash: change === 'added' ? text : null,
+            approved: false,
+            selection_id: null,
+            placeholder: false,
+          })
+          const unified = 'diff --git a/pkg/module.py b/pkg/module.py\n--- a/pkg/module.py\n+++ b/pkg/module.py\n'
+          const rows = [row('context', 0, 'import os'), row('added', 1, `def function_${diff[1]}():`)]
+          return Promise.resolve(Response.json({ unit_id: Number(diff[1]), mode: 'base', available_modes: ['base'], approved_text_unavailable: false, binary: false, unified, rows }))
+        }
+        return Promise.resolve(Response.json([]))
+      }),
+    )
+    return diffUrls
+  }
+
+  beforeEach(() => {
+    window.localStorage.setItem('bussola.unitFilter', 'all')
+    installIntersectionObserver()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it('lists every unit but loads only the diffs of the focused unit and of those that come near the screen', async () => {
+    const diffUrls = serveLargeReview()
+    const { container } = renderPage()
+
+    await waitFor(() => { expect(container.querySelectorAll('article.unit-card')).toHaveLength(FILES * UNITS_PER_FILE) })
+    await waitFor(() => { expect(container.querySelectorAll('table.diff')).toHaveLength(1) })
+    const placeholders = [...container.querySelectorAll('.unit-body-placeholder')]
+    expect(placeholders).toHaveLength(FILES * UNITS_PER_FILE - 1)
+    expect(document.getElementById('unit-0')).toHaveClass('focused')
+    expect(diffUrls).toEqual(['/api/reviews/3/units/0/diff'])
+
+    for (const placeholder of placeholders.slice(0, 2)) {
+      act(() => { bringNear(placeholder) })
+    }
+
+    await waitFor(() => { expect(container.querySelectorAll('table.diff')).toHaveLength(3) })
+    expect(diffUrls).toEqual(['/api/reviews/3/units/0/diff', '/api/reviews/3/units/1/diff', '/api/reviews/3/units/2/diff'])
   })
 })
