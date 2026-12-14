@@ -23,6 +23,7 @@ from bussola.review.refs import NoBaseBranchError
 from bussola.security import install_security
 from bussola.self_update import Updates
 from bussola.storage.database import Database
+from bussola.updates import UpdateCheckError
 
 INDEX_FILE = "index.html"
 REVALIDATE = {"Cache-Control": "no-cache"}
@@ -36,6 +37,7 @@ ERROR_STATUS: dict[type[Exception], int] = {
     NoBaseBranchError: status.HTTP_400_BAD_REQUEST,
     GitError: status.HTTP_400_BAD_REQUEST,
     ForgeError: status.HTTP_502_BAD_GATEWAY,
+    UpdateCheckError: status.HTTP_502_BAD_GATEWAY,
     AiNotConfiguredError: status.HTTP_400_BAD_REQUEST,
     AiTimeoutError: status.HTTP_504_GATEWAY_TIMEOUT,
     AiCancelledError: status.HTTP_409_CONFLICT,

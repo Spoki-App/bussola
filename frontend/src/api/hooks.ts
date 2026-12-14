@@ -8,6 +8,7 @@ import type {
   RepositoryScan,
   DiffMode,
   Refs,
+  ReleaseNotes,
   Repo,
   Review,
   ReviewDetail,
@@ -62,6 +63,16 @@ export function useUpdateStatus() {
     queryFn: () => getJson<UpdateStatus>('/updates'),
     staleTime: UPDATE_POLL_MS,
     refetchInterval: (query) => (query.state.data?.job.state === 'running' ? UPDATE_PROGRESS_POLL_MS : UPDATE_POLL_MS),
+    retry: false,
+  })
+}
+
+export function useReleaseNotes(version: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['update-notes', version],
+    queryFn: () => getJson<ReleaseNotes[]>('/updates/notes'),
+    enabled: enabled && version !== null,
+    staleTime: Infinity,
     retry: false,
   })
 }

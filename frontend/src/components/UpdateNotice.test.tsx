@@ -89,31 +89,73 @@ describe('UpdateNotice', () => {
     Reflect.deleteProperty(navigator, 'clipboard')
   })
 
-  it('shows the new version, the release notes, Update now and the command to update', async () => {
+  it('shows the new version and Update now, and keeps the details behind Read more', async () => {
     const { server } = renderNotice(AVAILABLE)
 
     expect(await screen.findByText('bussola 0.5.0 is available')).toBeInTheDocument()
     expect(server.requests[0]).toEqual({ method: 'GET', path: '/api/updates', body: undefined })
     expect(notice()).toHaveTextContent('bussola 0.5.0 is available (you have 0.4.0)')
-    expect(screen.getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', AVAILABLE.release_url)
+    expect(screen.getByRole('button', { name: 'Read more' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: 'Update now' })).toBeEnabled()
-    expect(screen.getByText('uv tool upgrade bussola').tagName).toBe('CODE')
+    expect(screen.queryByText('uv tool upgrade bussola')).not.toBeInTheDocument()
+    expect(server.requests.filter((request) => request.path === '/api/updates/notes')).toHaveLength(0)
   })
 
-  it('shows only the command when bussola cannot update itself', async () => {
+  it('shows the release notes, Update now and the terminal command under Read more', async () => {
+    const { server } = renderNotice(AVAILABLE)
+    server.handlers.set('GET /api/updates/notes', () =>
+      Response.json([
+        { version: '0.5.0', notes: '### Added\n\n- An update notice', url: 'https://github.com/Spoki-App/bussola/releases/tag/v0.5.0' },
+        { version: '0.4.1', notes: '', url: 'https://github.com/Spoki-App/bussola/releases/tag/v0.4.1' },
+      ]),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Read more' }))
+
+    const notes = await screen.findByRole('region', { name: 'Release notes' })
+    expect(notes).toHaveTextContent('bussola 0.5.0Added An update notice')
+    expect(screen.getByRole('link', { name: 'bussola 0.5.0' })).toHaveAttribute('href', AVAILABLE.release_url)
+    expect(notes).toHaveTextContent('bussola 0.4.1No notes for this release.')
+    expect(screen.getAllByRole('button', { name: 'Update now' })).toHaveLength(1)
+    expect(notice()).toHaveTextContent('Or update from a terminal:uv tool upgrade bussolaCopy')
+    expect(screen.getByText('uv tool upgrade bussola').closest('.update-notice-command-box')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read more' }))
+
+    expect(await screen.findByRole('region', { name: 'Release notes' })).toBeInTheDocument()
+    expect(server.requests.filter((request) => request.path === '/api/updates/notes')).toHaveLength(1)
+  })
+
+  it('links to the release notes when they cannot be loaded', async () => {
+    const { server } = renderNotice(AVAILABLE)
+    server.handlers.set('GET /api/updates/notes', () => Response.json({ detail: 'Could not load the release notes: offline' }, { status: 502 }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Read more' }))
+
+    expect(await screen.findByText(/The release notes could not be loaded/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Release notes on GitHub' })).toHaveAttribute('href', AVAILABLE.release_url)
+    expect(screen.getByRole('button', { name: 'Update now' })).toBeEnabled()
+  })
+
+  it('shows the command in its own box when bussola cannot update itself', async () => {
     renderNotice({ ...AVAILABLE, can_install: false, install_method: 'checkout', install_note: 'bussola runs from the folder /src/bussola, so it is updated from there', update_command: 'git -C /src/bussola pull' })
 
     expect(await screen.findByText('git -C /src/bussola pull')).toBeInTheDocument()
+    expect(screen.getByText('git -C /src/bussola pull').closest('.update-notice-command-box')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument()
-    expect(notice()).toHaveTextContent('Update with git -C /src/bussola pullCopy, then restart bussola.')
+    expect(notice()).toHaveTextContent('Update from a terminal:git -C /src/bussola pullCopyThen restart bussola.')
     expect(notice()).toHaveTextContent('bussola cannot update itself here: bussola runs from the folder /src/bussola, so it is updated from there.')
   })
 
   it('copies the update command', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    renderNotice(AVAILABLE)
+    const { server } = renderNotice(AVAILABLE)
+    server.handlers.set('GET /api/updates/notes', () => Response.json([]))
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Read more' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Copy uv tool upgrade bussola' }))
 
     expect(writeText).toHaveBeenCalledWith('uv tool upgrade bussola')
@@ -131,6 +173,8 @@ describe('UpdateNotice', () => {
 
     expect(await screen.findByText(/Updating bussola to 0\.5\.0/)).toBeInTheDocument()
     expect(screen.getByLabelText('Update output')).toHaveTextContent('Resolved 12 packages')
+    expect(screen.getByLabelText('Update output')).not.toBeVisible()
+    expect(screen.getByText('Output').closest('details')).not.toHaveAttribute('open')
     expect(server.posted('/api/updates/install')).toHaveLength(1)
 
     server.status = { ...AVAILABLE, job: SUCCEEDED }
@@ -138,6 +182,7 @@ describe('UpdateNotice', () => {
 
     expect(await screen.findByText('bussola 0.5.0 is installed.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Restart now' })).toBeEnabled()
+    expect(screen.getByText('Output').closest('details')).not.toHaveAttribute('open')
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
   })
 
@@ -147,7 +192,8 @@ describe('UpdateNotice', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The update failed. The update command failed with exit code 2.')
     expect(screen.getByLabelText('Update output')).toHaveTextContent('error: Failed to fetch')
-    expect(notice()).toHaveTextContent('Or update by hand with uv tool upgrade bussola')
+    expect(screen.getByLabelText('Update output')).toBeVisible()
+    expect(notice()).toHaveTextContent('Or update by hand with:uv tool upgrade bussolaCopy')
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 

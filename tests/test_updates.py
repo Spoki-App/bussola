@@ -19,6 +19,8 @@ from bussola.updates import (
     CACHE_FILE,
     CHECK_INTERVAL_SECONDS,
     RETRY_INTERVAL_SECONDS,
+    ReleaseNotes,
+    ReleaseSource,
     UpdateChecker,
     UpdateCheckError,
     fetch_latest_version,
@@ -57,7 +59,7 @@ def services(cache: Path, running: UpdateChecker) -> Updates:
 
 
 def checker(cache: Path, fetch: FakePyPI, current: str | None = "0.4.0", *, enabled: bool = True) -> UpdateChecker:
-    return UpdateChecker(cache, current, enabled=enabled, command=UV_COMMAND, fetch=fetch)
+    return UpdateChecker(cache, current, enabled=enabled, command=UV_COMMAND, source=ReleaseSource(latest=fetch))
 
 
 @pytest.mark.parametrize(
@@ -317,6 +319,7 @@ def pypi_server(monkeypatch: pytest.MonkeyPatch) -> Generator[type[PyPIHandler]]
     monkeypatch.setenv("no_proxy", "*")
     monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr(updates, "PYPI_URL", f"http://127.0.0.1:{server.server_address[1]}/pypi/bussola/json")
+    monkeypatch.setattr(updates, "RELEASES_API_URL", f"http://127.0.0.1:{server.server_address[1]}/repos/bussola/releases")
     yield handler
     server.shutdown()
     server.server_close()
@@ -360,6 +363,108 @@ def test_an_unreachable_pypi_is_a_failed_check(monkeypatch: pytest.MonkeyPatch) 
         fetch_latest_version(timeout=0.5)
 
 
+def release(tag: str, body: str | None = None, *, draft: bool = False, prerelease: bool = False) -> dict[str, object]:
+    return {"tag_name": tag, "body": body, "html_url": f"https://example.test/{tag}", "draft": draft, "prerelease": prerelease, "id": 1}
+
+
+def test_release_notes_cover_every_release_after_the_running_one(pypi_server: type[PyPIHandler]) -> None:
+    pypi_server.body = json.dumps(
+        [
+            release("v0.6.0", "Later"),
+            release("v0.6.0rc1", "Candidate", prerelease=True),
+            release("v0.5.1", "Draft", draft=True),
+            release("v0.4.0", "### Fixed\n\n- Middle\n"),
+            release("v0.5.0", "### Added\n\n- Newest"),
+            release("v0.3.0", "Running"),
+            release("v0.2.0", "Older"),
+            release("nightly", "Not a version"),
+        ]
+    ).encode()
+
+    notes = updates.fetch_release_notes("0.3.0", "0.5.0")
+
+    assert [(entry.version, entry.notes, entry.url) for entry in notes] == [
+        ("0.5.0", "### Added\n\n- Newest", "https://example.test/v0.5.0"),
+        ("0.4.0", "### Fixed\n\n- Middle", "https://example.test/v0.4.0"),
+    ]
+
+
+@pytest.mark.parametrize(("status_code", "body"), [(403, b'{"message": "API rate limit exceeded"}'), (200, b"<html>"), (200, b'{"tag_name": "v0.5.0"}')])
+def test_release_notes_that_cannot_be_loaded_are_an_error(pypi_server: type[PyPIHandler], status_code: int, body: bytes) -> None:
+    pypi_server.status_code = status_code
+    pypi_server.body = body
+
+    with pytest.raises(UpdateCheckError):
+        updates.fetch_release_notes("0.4.0", "0.5.0")
+
+
+class FakeReleaseNotes:
+    def __init__(self, *answers: list[ReleaseNotes] | Exception) -> None:
+        self.answers = list(answers)
+        self.calls: list[tuple[str | None, str]] = []
+
+    def __call__(self, current: str | None, latest: str) -> list[ReleaseNotes]:
+        self.calls.append((current, latest))
+        answer = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def notes_client(tmp_path: Path, notes: FakeReleaseNotes, latest: str = "0.5.0", *, enabled: bool = True) -> TestClient:
+    cache = tmp_path / CACHE_FILE
+    checker(cache, FakePyPI(latest)).check_if_due(NOW)
+    running = UpdateChecker(cache, "0.4.0", enabled=enabled, command=UV_COMMAND, source=ReleaseSource(latest=FakePyPI(), notes=notes))
+    return TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=services(cache, running)))
+
+
+def test_the_release_notes_are_loaded_only_when_asked_and_then_kept(tmp_path: Path) -> None:
+    notes = FakeReleaseNotes([ReleaseNotes("0.5.0", "- New", "https://example.test/v0.5.0")])
+    client = notes_client(tmp_path, notes)
+
+    client.get("/api/updates")
+    assert notes.calls == []
+    first = client.get("/api/updates/notes")
+    second = client.get("/api/updates/notes")
+
+    assert first.status_code == 200
+    assert first.json() == [{"version": "0.5.0", "notes": "- New", "url": "https://example.test/v0.5.0"}]
+    assert second.json() == first.json()
+    assert notes.calls == [("0.4.0", "0.5.0")]
+
+
+def test_release_notes_that_fail_to_load_are_reported_and_tried_again(tmp_path: Path) -> None:
+    notes = FakeReleaseNotes(UpdateCheckError("Could not load the release notes: offline"), [ReleaseNotes("0.5.0", "- New", "https://example.test/v0.5.0")])
+    client = notes_client(tmp_path, notes)
+
+    failed = client.get("/api/updates/notes")
+    loaded = client.get("/api/updates/notes")
+
+    assert (failed.status_code, failed.json()["detail"]) == (502, "Could not load the release notes: offline")
+    assert loaded.status_code == 200
+    assert len(notes.calls) == 2
+
+
+def test_no_release_notes_are_loaded_without_an_update(tmp_path: Path) -> None:
+    notes = FakeReleaseNotes([])
+    client = notes_client(tmp_path, notes, latest="0.4.0")
+
+    response = client.get("/api/updates/notes")
+
+    assert (response.status_code, response.json()) == (200, [])
+    assert notes.calls == []
+
+
+def test_release_notes_are_refused_when_the_check_is_off(tmp_path: Path) -> None:
+    notes = FakeReleaseNotes([])
+    client = notes_client(tmp_path, notes, enabled=False)
+
+    response = client.get("/api/updates/notes")
+
+    assert response.status_code == 409
+    assert notes.calls == []
+
+
 def test_the_api_reports_the_update(tmp_path: Path) -> None:
     cache = tmp_path / CACHE_FILE
     checker(cache, FakePyPI("0.5.0")).check_if_due(NOW)
@@ -401,7 +506,7 @@ def test_startup_does_not_wait_for_pypi_and_the_check_runs_in_the_background(tmp
         release.wait(5)
         return "0.5.0"
 
-    running = UpdateChecker(tmp_path / CACHE_FILE, "0.4.0", enabled=True, fetch=slow_pypi)
+    running = UpdateChecker(tmp_path / CACHE_FILE, "0.4.0", enabled=True, source=ReleaseSource(latest=slow_pypi))
     with TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=services(tmp_path / CACHE_FILE, running))) as client:
         assert asked.wait(5)
         assert client.get("/api/updates").json()["update_available"] is False

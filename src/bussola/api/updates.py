@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from bussola.api.state import AppState, app_state
 from bussola.errors import ConflictError
 from bussola.self_update import UpdateJob, UpdateState
+from bussola.updates import ReleaseNotes
 
 router = APIRouter(tags=["updates"])
 
@@ -39,6 +40,12 @@ class UpdateStatusOut(BaseModel):
     job: UpdateJobOut
 
 
+class ReleaseNotesOut(BaseModel):
+    version: str
+    notes: str
+    url: str
+
+
 class RestartIn(BaseModel):
     force: bool = False
 
@@ -64,6 +71,14 @@ async def get_updates(request: Request) -> UpdateStatusOut:
 @router.get("/updates/install")
 async def get_update_job(request: Request) -> UpdateJobOut:
     return _job_out(app_state(request).updates.updater.job())
+
+
+@router.get("/updates/notes")
+def get_release_notes(request: Request) -> list[ReleaseNotesOut]:
+    checker = app_state(request).updates.checker
+    if not checker.status().enabled:
+        raise ConflictError("The update check is turned off")
+    return [_notes_out(notes) for notes in checker.release_notes()]
 
 
 @router.post("/updates/install")
@@ -96,3 +111,7 @@ def _stop_running_work(state: AppState, *, force: bool) -> None:
 
 def _job_out(job: UpdateJob) -> UpdateJobOut:
     return UpdateJobOut(**asdict(job))
+
+
+def _notes_out(notes: ReleaseNotes) -> ReleaseNotesOut:
+    return ReleaseNotesOut(**asdict(notes))

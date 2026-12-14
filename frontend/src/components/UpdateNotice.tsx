@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { describeError } from '../api/client'
-import { useInstallUpdate, useUpdateStatus } from '../api/hooks'
+import { useInstallUpdate, useReleaseNotes, useUpdateStatus } from '../api/hooks'
 import type { UpdateStatus } from '../api/types'
 import { hasUnsavedText, useBussolaRestart, type RestartPhase } from '../hooks/useBussolaRestart'
 import { dismissUpdate, useDismissedUpdate } from '../settings/updateNotice'
 import { ExternalLink } from './ExternalLink'
+import { Markdown } from './Markdown'
 import { Spinner } from './Spinner'
 
 const FEEDBACK_MS = 1500
+const DETAILS_ID = 'update-notice-more'
 
 export function UpdateNotice() {
   const { data } = useUpdateStatus()
   const dismissed = useDismissedUpdate()
   const install = useInstallUpdate()
   const restart = useBussolaRestart(data?.job.installed_version ?? null)
+  const [expanded, setExpanded] = useState(false)
 
   if (restart.phase) {
     return <Notice>{restartBody(restart.phase, restart)}</Notice>
@@ -30,7 +33,7 @@ export function UpdateNotice() {
           <Spinner />
           {` Updating bussola${data.latest_version ? ` to ${data.latest_version}` : ''}...`}
         </p>
-        <UpdateOutput output={job.output} />
+        <UpdateOutput output={job.output} collapsed />
       </Notice>
     )
   }
@@ -78,23 +81,71 @@ export function UpdateNotice() {
         )}
         {dismiss}
         <UpdateOutput output={job.output} />
-        {data.update_command && <UpdateCommand label="Or update by hand with" command={data.update_command} />}
+        {data.update_command && <UpdateCommand label="Or update by hand with:" command={data.update_command} />}
       </Notice>
     )
   }
+  const updateNow = data.can_install && (
+    <button type="button" className="primary" onClick={() => { install.mutate() }} disabled={install.isPending}>
+      Update now
+    </button>
+  )
+  const command = data.update_command && (
+    <UpdateCommand
+      label={data.can_install ? 'Or update from a terminal:' : 'Update from a terminal:'}
+      command={data.update_command}
+      restartHint={!data.can_install}
+    />
+  )
   return (
     <Notice>
-      <Headline status={data} latest={latest} />
-      {data.can_install && (
-        <button type="button" className="primary" onClick={() => { install.mutate() }} disabled={install.isPending}>
-          Update now
-        </button>
-      )}
-      {data.update_command && <UpdateCommand label={data.can_install ? 'or run' : 'Update with'} command={data.update_command} restartHint={!data.can_install} />}
+      <Headline status={data} latest={latest} expanded={expanded} onToggle={() => { setExpanded(!expanded) }} />
+      {!expanded && updateNow}
       {dismiss}
+      {!data.can_install && !expanded && command}
       {!data.can_install && data.install_note && <p className="update-notice-note">{`bussola cannot update itself here: ${data.install_note}.`}</p>}
+      {expanded && (
+        <div id={DETAILS_ID} className="update-notice-more">
+          <ReleaseNotesList latest={latest} releaseUrl={data.release_url} />
+          {updateNow}
+          {command}
+        </div>
+      )}
       {install.error && <p role="alert" className="update-notice-note">{describeError(install.error)}</p>}
     </Notice>
+  )
+}
+
+function ReleaseNotesList({ latest, releaseUrl }: { latest: string; releaseUrl: string | null }) {
+  const { data, error, isPending } = useReleaseNotes(latest, true)
+  const link = releaseUrl && <ExternalLink href={releaseUrl}>Release notes on GitHub</ExternalLink>
+  if (isPending) {
+    return (
+      <p role="status">
+        <Spinner />
+        {' Loading the release notes...'}
+      </p>
+    )
+  }
+  if (error || data.length === 0) {
+    return (
+      <p className="update-notice-note">
+        {error ? 'The release notes could not be loaded. ' : ''}
+        {link}
+      </p>
+    )
+  }
+  return (
+    <section className="update-notice-releases" aria-label="Release notes">
+      {data.map((release) => (
+        <article key={release.version}>
+          <h3>
+            <ExternalLink href={release.url}>{`bussola ${release.version}`}</ExternalLink>
+          </h3>
+          {release.notes ? <Markdown text={release.notes} media={false} /> : <p className="update-notice-note">No notes for this release.</p>}
+        </article>
+      ))}
+    </section>
   )
 }
 
@@ -106,17 +157,15 @@ function Notice({ children }: { children: ReactNode }) {
   )
 }
 
-function Headline({ status, latest }: { status: UpdateStatus; latest: string }) {
+function Headline({ status, latest, expanded, onToggle }: { status: UpdateStatus; latest: string; expanded: boolean; onToggle: () => void }) {
   return (
     <p>
       <strong>{`bussola ${latest} is available`}</strong>
       {status.current_version && <span className="update-notice-current">{` (you have ${status.current_version})`}</span>}
-      {status.release_url && (
-        <>
-          {' · '}
-          <ExternalLink href={status.release_url}>Release notes</ExternalLink>
-        </>
-      )}
+      {' · '}
+      <button type="button" className="link" aria-expanded={expanded} aria-controls={DETAILS_ID} onClick={onToggle}>
+        {expanded ? 'Show less' : 'Read more'}
+      </button>
     </p>
   )
 }
@@ -227,13 +276,15 @@ function UpdateCommand({ label, command, restartHint = false }: { label: string;
     )
   }
   return (
-    <p className="update-notice-command">
-      {`${label} `}
-      <code>{command}</code>
-      <button type="button" className="link" aria-label={`Copy ${command}`} onClick={copy}>
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-      {restartHint && ', then restart bussola.'}
-    </p>
+    <div className="update-notice-command">
+      <p>{label}</p>
+      <div className="update-notice-command-box">
+        <code>{command}</code>
+        <button type="button" className="link" aria-label={`Copy ${command}`} onClick={copy}>
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {restartHint && <p>Then restart bussola.</p>}
+    </div>
   )
 }

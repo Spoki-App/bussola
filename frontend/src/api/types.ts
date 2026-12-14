@@ -38,6 +38,12 @@ export interface UpdateStatus {
   job: UpdateJob
 }
 
+export interface ReleaseNotes {
+  version: string
+  notes: string
+  url: string
+}
+
 export interface Repo {
   id: number
   path: string

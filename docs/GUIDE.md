@@ -38,18 +38,18 @@ The UI build goes to `src/bussola/static/` and is packaged with the Python wheel
 
 ## Updates
 
-bussola checks once a day whether a newer version is on [PyPI](https://pypi.org/project/bussola/), where releases are published. When there is one, a bar at the top of the page names it with a link to its release notes, an **Update now** button and the command to update by hand, and `bussola serve` prints the same line when it starts. **Dismiss** hides the bar until the next version, in that browser.
+bussola checks once a day whether a newer version is on [PyPI](https://pypi.org/project/bussola/), where releases are published. When there is one, a bar at the top of the page names it with an **Update now** button, and `bussola serve` prints the same line when it starts. **Read more** opens the release notes of every version since yours, **Update now** and the command to update from a terminal. **Dismiss** hides the bar until the next version, in that browser.
 
 ### Updating from bussola
 
-**Update now** runs the update the way bussola was installed, in the background, and the bar shows its output as it goes:
+**Update now** runs the update the way bussola was installed, in the background. Its output is under **Output** in the bar, closed by default:
 
 | Installed with | bussola runs | |
 |---|---|---|
 | `uv tool install bussola` | `uv tool upgrade bussola` | needs `uv` on the `PATH` bussola was started with |
 | `pipx install bussola` | `pipx upgrade bussola` | needs `pipx` on that `PATH` |
 | `pip install bussola` in a virtual environment | `<that environment's python> -m pip install --upgrade bussola` | needs pip in that environment |
-| a clone (`uv sync`, or `uv tool install .`) | nothing | the bar shows the commands to pull, rebuild the UI and reinstall from the clone |
+| a clone (`uv sync`, or `uv tool install .`) | nothing | the bar shows, in a box with a copy button, the commands to pull, rebuild the UI and reinstall from the clone |
 | anything else (pip outside a virtual environment, a git or file link) | nothing | the bar says why and shows the command to run by hand |
 
 When the update fails, the bar shows why, with the command's output, **Try again** and the command to run by hand. When it succeeds, bussola checks the version now installed and offers **Restart now**:
@@ -71,7 +71,7 @@ Then restart `bussola serve`.
 ### The update check
 
 - **When:** in the background, as soon as `bussola serve` starts and then every 24 hours while it runs. Startup never waits for it, and the request gives up after 3 seconds.
-- **What is sent:** one HTTPS request to `https://pypi.org/pypi/bussola/json`, with no data about you, your repositories or your code.
+- **What is sent:** one HTTPS request to `https://pypi.org/pypi/bussola/json`, with no data about you, your repositories or your code. **Read more** loads the release notes from the GitHub releases of bussola (`https://api.github.com/repos/Spoki-App/bussola/releases`) only when you open it, once per version; if they cannot be loaded it links to the release page instead.
 - **Cache:** the answer is kept in `update-check.json` in the [data directory](#data), so restarts within a day do not ask again. When PyPI cannot be reached or refuses the request, nothing is shown and bussola tries again an hour later.
 - **Turning it off:** set `BUSSOLA_UPDATE_CHECK=0` (also `false`, `off` or `no`) in the environment `bussola serve` runs in, or add this to your user `config.toml` (see [AI providers](#ai-providers) for where it is):
 
@@ -468,6 +468,6 @@ The server is meant for one person on one machine.
 - **bussola:// links:** a link chooses what to open. Like **Open pull request**, opening a pull request link fetches it with `git fetch` into `refs/bussola/pull/<number>` and starts its review if there is none. Its parameters are validated (repository name, numbers, a relative file path, a thread or comment id), anything else in it is ignored, and no link approves, resolves, sends or deletes anything.
 - **Updating:** the only command the server runs for an update is the fixed one for the way bussola was installed (see [Updating from bussola](#updating-from-bussola)), with no input from the page, and only when you press **Update now**. A restart needs a successful update first.
 - **Opening links:** GitHub links are opened by the server in your default browser, as a new tab, so they work even when the bussola page runs in an app-style window. The server only opens `https://github.com` addresses.
-- **Outbound traffic:** the only network access is `git fetch` when you ask for it (including by opening a pull request link), `gh` when you sync or have a pull request review open, downloads of images attached on GitHub shown in comments and descriptions, requests to the AI provider you configured, only when you start an AI action or test the connection (see [AI providers](#ai-providers)), and a daily request to PyPI for the latest version, unless you [turn it off](#the-update-check). **Update now** runs `uv`, `pipx` or `pip`, which download the new version from PyPI, only when you press it. Language servers are started with downloads turned off (`GOPROXY=off` for gopls, no automatic type acquisition for TypeScript).
+- **Outbound traffic:** the only network access is `git fetch` when you ask for it (including by opening a pull request link), `gh` when you sync or have a pull request review open, downloads of images attached on GitHub shown in comments and descriptions, requests to the AI provider you configured, only when you start an AI action or test the connection (see [AI providers](#ai-providers)), and a daily request to PyPI for the latest version, unless you [turn it off](#the-update-check). **Read more** in the update bar loads the release notes from GitHub when you open it. **Update now** runs `uv`, `pipx` or `pip`, which download the new version from PyPI, only when you press it. Language servers are started with downloads turned off (`GOPROXY=off` for gopls, no automatic type acquisition for TypeScript).
 - **Rendered Markdown:** HTML in comments and descriptions is sanitized with GitHub's rules before it is shown. Attached images are served from `/api/forge/asset` only for `https://github.com/.../assets/...` links and only when they are images, with a sandboxing Content-Security-Policy.
 

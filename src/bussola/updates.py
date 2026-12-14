@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, TypeAdapter, field_validator
 
 from bussola.ai.base import AiError
 from bussola.ai.config import load_user_config
@@ -21,6 +21,7 @@ from bussola.config import APP_NAME
 
 PYPI_URL = f"https://pypi.org/pypi/{APP_NAME}/json"
 RELEASE_URL = "https://github.com/Spoki-App/bussola/releases/tag/v{version}"
+RELEASES_API_URL = "https://api.github.com/repos/Spoki-App/bussola/releases?per_page=30"
 CACHE_FILE = "update-check.json"
 CHECK_ENV = "BUSSOLA_UPDATE_CHECK"
 OFF_VALUES = frozenset({"0", "false", "no", "off"})
@@ -115,6 +116,57 @@ def fetch_latest_version(timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
     return version
 
 
+@dataclass(frozen=True)
+class ReleaseNotes:
+    version: str
+    notes: str
+    url: str
+
+
+class _Release(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    tag_name: str
+    body: str | None = None
+    html_url: str
+    draft: bool = False
+    prerelease: bool = False
+
+
+def fetch_release_notes(current: str | None, latest: str, timeout: float = REQUEST_TIMEOUT_SECONDS) -> list[ReleaseNotes]:
+    request = urllib.request.Request(RELEASES_API_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read(MAX_RESPONSE_BYTES + 1)
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        raise UpdateCheckError(f"Could not load the release notes: {error}") from error
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise UpdateCheckError("The release notes are too large")
+    try:
+        releases = _RELEASES.validate_json(body)
+    except ValueError as error:
+        raise UpdateCheckError("The release notes could not be read") from error
+    return _notes_between(releases, current, latest)
+
+
+def _notes_between(releases: list[_Release], current: str | None, latest: str) -> list[ReleaseNotes]:
+    upper = parse_version(latest)
+    lower = parse_version(current) if current else None
+    found: list[tuple[Version, ReleaseNotes]] = []
+    for release in releases:
+        version = parse_version(release.tag_name)
+        if release.draft or release.prerelease or version is None or version.is_prerelease or upper is None or version > upper:
+            continue
+        if lower is not None and version <= lower:
+            continue
+        found.append((version, ReleaseNotes(version=release.tag_name.removeprefix("v"), notes=(release.body or "").strip(), url=release.html_url)))
+    found.sort(key=lambda item: item[0], reverse=True)
+    return [notes for _, notes in found]
+
+
+_RELEASES = TypeAdapter(list[_Release])
+
+
 class CheckResult(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
@@ -160,6 +212,15 @@ class UpdateStatus:
     checked_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class ReleaseSource:
+    latest: Callable[[], str] = fetch_latest_version
+    notes: Callable[[str | None, str], list[ReleaseNotes]] = fetch_release_notes
+
+
+DEFAULT_SOURCE = ReleaseSource()
+
+
 class UpdateChecker:
     def __init__(
         self,
@@ -168,13 +229,14 @@ class UpdateChecker:
         *,
         enabled: bool,
         command: str | None = None,
-        fetch: Callable[[], str] = fetch_latest_version,
+        source: ReleaseSource = DEFAULT_SOURCE,
     ) -> None:
         self.cache_file = cache_file
         self.current_version = current_version
         self.enabled = enabled and current_version is not None and parse_version(current_version) is not None
         self.command = command
-        self._fetch = fetch
+        self._source = source
+        self._notes: dict[str, list[ReleaseNotes]] = {}
         self._lock = threading.Lock()
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
@@ -199,6 +261,20 @@ class UpdateChecker:
             checked_at=datetime.fromtimestamp(result.checked_at, UTC),
         )
 
+    def release_notes(self) -> list[ReleaseNotes]:
+        status = self.status()
+        latest = status.latest_version
+        if not status.update_available or latest is None:
+            return []
+        with self._lock:
+            cached = self._notes.get(latest)
+        if cached is not None:
+            return cached
+        notes = self._source.notes(self.current_version, latest)
+        with self._lock:
+            self._notes[latest] = notes
+        return notes
+
     def check_if_due(self, now: float) -> None:
         if not self.enabled:
             return
@@ -210,7 +286,7 @@ class UpdateChecker:
         if previous is not None and previous.is_fresh(now):
             return
         try:
-            result = CheckResult(checked_at=now, latest_version=self._fetch(), succeeded=True)
+            result = CheckResult(checked_at=now, latest_version=self._source.latest(), succeeded=True)
         except UpdateCheckError:
             result = CheckResult(checked_at=now, latest_version=previous.latest_version if previous else None, succeeded=False)
         with self._lock:
