@@ -2,6 +2,7 @@ import os
 import stat
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -181,6 +182,26 @@ def test_serve_prints_a_reachable_address_when_listening_everywhere(git_repo: Gi
 
     assert result.exit_code == 0, result.output
     assert "http://[::1]:8765/?token=" in result.output
+
+
+@pytest.mark.usefixtures("data_dir")
+def test_tests_never_open_a_real_browser(git_repo: GitFixture, monkeypatch: pytest.MonkeyPatch, opened_urls: list[str]) -> None:
+    git_repo.commit({"a.txt": "a\n"})
+
+    def run(*_args: object) -> None:
+        return None
+
+    monkeypatch.setattr("bussola.cli.run_published", run)
+    monkeypatch.setattr("bussola.cli.BROWSER_OPEN_DELAY_SECONDS", 0.0)
+    monkeypatch.setenv("BUSSOLA_TOKEN", "kept-token")
+
+    result = runner.invoke(app, ["serve", "--port", "9124", "--repo", str(git_repo.root)])
+    deadline = time.monotonic() + 5
+    while not opened_urls and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    assert result.exit_code == 0, result.output
+    assert opened_urls == ["http://127.0.0.1:9124/?token=kept-token"]
 
 
 @pytest.mark.usefixtures("data_dir")

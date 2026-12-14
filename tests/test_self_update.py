@@ -521,7 +521,7 @@ def test_serve_starts_the_new_version_on_the_same_port_and_token_after_a_restart
     monkeypatch.setattr("bussola.cli.run_published", restart_after_serving)
     monkeypatch.setattr("os.execv", execs)
 
-    result = CliRunner().invoke(cli_app, ["serve", "--port", "9124", "--host", "localhost", "--repo", str(git_repo.root)])
+    result = CliRunner().invoke(cli_app, ["serve", "--port", "9124", "--host", "localhost", "--no-open", "--repo", str(git_repo.root)])
 
     assert result.exit_code == 0, result.output
     assert "Restarting bussola..." in result.output
