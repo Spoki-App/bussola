@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from bussola.review.descriptions import BINARY_SIDE, MAX_SIDE_CHARACTERS, UnitInsight, unit_definitions, unit_prompt
+from bussola.review.descriptions import BINARY_SIDE, MAX_SIDE_CHARACTERS, UnitInsight, unit_prompt
 from bussola.storage.models import UnitSnapshot
 
 
@@ -40,11 +40,42 @@ def test_a_whole_file_and_a_rename_are_named() -> None:
     assert "Name: (the whole file)" in prompt
 
 
-def test_a_very_large_unit_is_clipped() -> None:
-    prompt = unit_prompt(snapshot("x" * (MAX_SIDE_CHARACTERS + 10), "y"))
+def test_a_very_large_new_unit_is_clipped() -> None:
+    prompt = unit_prompt(snapshot(None, "x" * (MAX_SIDE_CHARACTERS + 10)))
 
     assert "[... 10 more characters not shown]" in prompt
     assert "x" * (MAX_SIDE_CHARACTERS + 1) not in prompt
+
+
+def test_a_changed_unit_too_large_to_show_whole_shows_only_its_changed_lines() -> None:
+    before = "".join(f"row {number}\n" for number in range(1, 21))
+    after = before.replace("row 5\n", "row five\n").replace("row 18\n", "")
+    unit = snapshot(before, after)
+    unit.base_lines, unit.head_lines = list(range(10, 30)), list(range(10, 29))
+
+    prompt = unit_prompt(unit, side_characters=100)
+
+    assert "only its changed lines are shown" in prompt
+    found = re.search(r"<(changes-[0-9a-f]{16})>\n(.*)\n</\1>", prompt, re.DOTALL)
+    assert found is not None
+    assert found.group(2).split("\n") == [
+        " 11: row 2",
+        " 12: row 3",
+        " 13: row 4",
+        "-14: row 5",
+        "+14: row five",
+        " 15: row 6",
+        " 16: row 7",
+        " 17: row 8",
+        "...",
+        " 24: row 15",
+        " 25: row 16",
+        " 26: row 17",
+        "-27: row 18",
+        " 27: row 19",
+        " 28: row 20",
+    ]
+    assert "<before" not in prompt
 
 
 def test_without_a_limit_a_very_large_unit_is_sent_whole() -> None:
@@ -88,31 +119,8 @@ def test_code_cannot_close_the_block_it_is_quoted_in() -> None:
     assert f"</{marker.group(1)}>" not in head
 
 
-def test_definitions_keep_the_signature_and_leave_out_the_body() -> None:
-    before = "@cached\ndef total(\n    items,\n):\n    return sum(items)\n"
-    after = "function total(items, rate) {\n  return sum(items) * rate;\n}\n"
+def test_a_side_can_be_clipped_to_a_smaller_size() -> None:
+    prompt = unit_prompt(snapshot(None, "y" * 30), side_characters=10)
 
-    prompt = unit_definitions(snapshot(before, after))
-
-    assert re.search(r"<(before-[0-9a-f]{16})>\n@cached\ndef total\(\n    items,\n\):\n</\1>", prompt)
-    assert re.search(r"<(after-[0-9a-f]{16})>\nfunction total\(items, rate\) \{\n</\1>", prompt)
-    assert "return" not in prompt
-
-
-def test_definitions_of_a_new_unit_say_it_is_new() -> None:
-    assert "<before>The unit did not exist before this change.</before>" in unit_definitions(snapshot(None, "X = 1\n"))
-
-
-def test_definitions_skip_the_comments_above_the_declaration() -> None:
-    text = "// Note: totals are cached {\n/**\n * Sums the items.\n */\nfunction total(items) {\n  return sum(items);\n}\n"
-
-    prompt = unit_definitions(snapshot(None, text))
-
-    assert re.search(r"<(after-[0-9a-f]{16})>\nfunction total\(items\) \{\n</\1>", prompt)
-
-
-def test_both_sides_can_be_clipped_to_a_smaller_size() -> None:
-    prompt = unit_prompt(snapshot("x" * 30, "y" * 30), side_characters=10)
-
-    assert prompt.count("[... 20 more characters not shown]") == 2
-    assert "y" * 10 in prompt
+    assert "[... 20 more characters not shown]" in prompt
+    assert "y" * 11 not in prompt

@@ -22,7 +22,7 @@ const AI: AiStatus = {
   operations: [],
 }
 
-const IDLE: AiReviewStatus = { running: false, phase: null, done: 0, total: 0, lookups: 0, units: 5, reviewed_units: 0, runs: 0 }
+const IDLE: AiReviewStatus = { running: false, phase: null, done: 0, total: 0, lookups: 0, part: 0, parts: 0, units: 5, reviewed_units: 0, runs: 0 }
 
 function Harness({ onShowLine }: { onShowLine?: (target: CodeTarget) => void }) {
   return <AiReview reviewId={1} repoId={3} review={useAiReview(1)} onShowLine={onShowLine} />
@@ -78,20 +78,23 @@ describe('AI review', () => {
 
   it('shows the progress and can be cancelled, keeping what was found', async () => {
     const request: { finish?: (response: Response) => void; done?: boolean } = {}
-    const running: AiReviewStatus = { running: true, phase: 'reviewing', done: 2, total: 5, lookups: 3, units: 5, reviewed_units: 2, runs: 1 }
+    const running: AiReviewStatus = { running: true, phase: 'reviewing', done: 2, total: 5, lookups: 3, part: 2, parts: 3, units: 5, reviewed_units: 2, runs: 1 }
     const fetchMock = renderReview(
       () => new Promise<Response>((resolve) => { request.finish = resolve }),
       () => (request.finish && !request.done ? running : IDLE),
     )
 
     fireEvent.click(await screen.findByRole('button', { name: 'AI review' }))
-    expect(await screen.findByText('AI review: 2 of 5 units reviewed, 3 code lookups so far...', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText('AI review, part 2 of 3: 2 of 5 units reviewed, 3 code lookups so far...', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('title', expect.stringContaining('the part still running is lost') as string)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => { expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/ai/calls/'))).toBe(true) })
     request.done = true
     request.finish?.(Response.json({ reviewed: 2, findings: 1, failed: 0, cancelled: true, error: null }))
-    expect(await screen.findByText('Cancelled, 2 units reviewed, 1 finding added as threads.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Cancelled, 2 units reviewed, 1 finding added as threads. The part that was still running is not kept: the next AI review reviews its units.'),
+    ).toBeInTheDocument()
   })
 
   it('says how much of the pull request already has an AI review and how many units each review covers', async () => {

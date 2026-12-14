@@ -472,6 +472,8 @@ export interface AiReviewStatus {
   done: number
   total: number
   lookups: number
+  part: number
+  parts: number
   units: number
   reviewed_units: number
   runs: number

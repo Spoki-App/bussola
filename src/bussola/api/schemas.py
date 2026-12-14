@@ -723,6 +723,8 @@ class AiReviewStatusOut(BaseModel):
     done: int = 0
     total: int = 0
     lookups: int = 0
+    part: int = 0
+    parts: int = 0
     units: int
     reviewed_units: int
     runs: int = 0

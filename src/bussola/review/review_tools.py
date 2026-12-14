@@ -61,7 +61,18 @@ def unit_label(snapshot: UnitSnapshot) -> str:
 
 
 def label_of(path: str | None, kind: str | None, qualified_name: str | None) -> str:
-    return f"{path}::{qualified_name or UNIT_NAMES.get(kind or '', kind or '')}"
+    return f"{path}::{_name_of(kind, qualified_name)}"
+
+
+def units_list(snapshots: list[UnitSnapshot]) -> str:
+    names: dict[str, list[str]] = {}
+    for snapshot in snapshots:
+        names.setdefault(snapshot.path, []).append(_name_of(snapshot.kind, snapshot.qualified_name))
+    return "\n".join(f"{path}: {', '.join(units)}" for path, units in names.items())
+
+
+def _name_of(kind: str | None, qualified_name: str | None) -> str:
+    return qualified_name or UNIT_NAMES.get(kind or "", kind or "")
 
 
 @dataclass(frozen=True)
@@ -73,7 +84,7 @@ class ReviewTools:
     ignore: tuple[str, ...]
     cancellation: Cancellation
 
-    def toolbox(self, on_call: Callable[[], None] | None = None, extra_calls: int = 0) -> Toolbox:
+    def toolbox(self, on_call: Callable[[], None] | None = None) -> Toolbox:
         return Toolbox(
             [
                 AiTool(
@@ -92,7 +103,7 @@ class ReviewTools:
                 AiTool("search", f"Lines of the repository that contain an exact text, at most {MAX_SEARCH_RESULTS}.", TextSearch, self.search),
                 AiTool("unit_diff", "One changed unit of the pull request before and after the change, with line numbers.", UnitName, self.unit_diff),
             ],
-            MAX_TOOL_CALLS + extra_calls,
+            MAX_TOOL_CALLS,
             on_call,
         )
 

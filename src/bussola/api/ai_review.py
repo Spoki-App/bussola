@@ -60,7 +60,16 @@ def ai_review_status(context: ContextDep, request: Request) -> AiReviewStatusOut
     status = AiReviewStatusOut(running=progress is not None, units=units, reviewed_units=reviewed, runs=runs)
     if progress is None:
         return status
-    return status.model_copy(update={"phase": progress.phase, "done": progress.done, "total": progress.total, "lookups": progress.lookups})
+    return status.model_copy(
+        update={
+            "phase": progress.phase,
+            "done": progress.done,
+            "total": progress.total,
+            "lookups": progress.lookups,
+            "part": progress.part,
+            "parts": progress.parts,
+        }
+    )
 
 
 @router.post("/reviews/{review_id}/ai-review/cancel")

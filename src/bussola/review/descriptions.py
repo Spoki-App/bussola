@@ -2,7 +2,6 @@ import hashlib
 import json
 from collections.abc import Iterable, Sequence
 from enum import StrEnum
-from itertools import dropwhile, islice
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator
@@ -13,7 +12,7 @@ from bussola.ai.runner import AiRunner, AiTask, EditablePrompt
 from bussola.errors import InvalidRequestError
 from bussola.review.context import ReviewContext
 from bussola.review.keys import KeyTuple, key_of
-from bussola.review.rows import Side, is_binary, side_lines
+from bussola.review.rows import DiffLine, LineChange, Side, UnitLine, diff_lines, is_binary, side_lines
 from bussola.storage.models import UnitDescription, UnitSnapshot
 
 
@@ -27,9 +26,12 @@ MAX_SIDE_CHARACTERS = 40_000
 MARKER_HASH_LENGTH = 16
 BINARY_SIDE = "Binary content that cannot be shown."
 UNIT_NAMES = {"module": "module-level code"}
-MAX_DEFINITION_LINES = 8
-DEFINITION_ENDINGS = (":", "{")
-COMMENT_STARTS = ("#", "//", "/*", "*")
+CHANGE_CONTEXT_LINES = 3
+CHANGES_ONLY = (
+    f"This unit is too large to show whole, so only its changed lines are shown, with up to {CHANGE_CONTEXT_LINES} unchanged lines around each change. "
+    "A line that starts with - is removed and has its line number before the change, a line that starts with + is added and has its "
+    "line number after the change, and any other line is unchanged and has its line number after the change."
+)
 
 
 def _not_blank(text: str) -> str:
@@ -245,37 +247,49 @@ def description_row(
 
 
 def unit_prompt(snapshot: UnitSnapshot, *, numbered: bool = False, clip: bool = True, side_characters: int = MAX_SIDE_CHARACTERS) -> str:
+    lines = _unit_heading(snapshot)
+    if clip and _too_large(snapshot, side_characters):
+        lines += [CHANGES_ONLY, *marked("changes", _changed_lines(snapshot), limit=2 * side_characters), ""]
+        return "\n".join(lines)
     base, head = (_numbered(snapshot, Side.BASE), _numbered(snapshot, Side.HEAD)) if numbered else (snapshot.base_text, snapshot.head_text)
-    return _unit_text(snapshot, base, head, clip, side_characters)
-
-
-def unit_definitions(snapshot: UnitSnapshot) -> str:
-    return _unit_text(snapshot, _definition(snapshot.base_text), _definition(snapshot.head_text), True, MAX_SIDE_CHARACTERS)
-
-
-def _unit_text(snapshot: UnitSnapshot, base: str | None, head: str | None, clip: bool, side_characters: int) -> str:
-    name = snapshot.qualified_name or f"(the whole {UNIT_NAMES.get(snapshot.kind, snapshot.kind)})"
-    lines = [f"Path: {snapshot.path}"]
-    if snapshot.old_path and snapshot.old_path != snapshot.path:
-        lines.append(f"Renamed from: {snapshot.old_path}")
-    lines += [f"Kind: {snapshot.kind}", f"Name: {name}", ""]
     limit = side_characters if clip else None
     lines += _side("before", snapshot.base_hash, base, "The unit did not exist before this change.", limit)
     lines += _side("after", snapshot.head_hash, head, "This change removes the unit.", limit)
     return "\n".join(lines)
 
 
-def _definition(text: str | None) -> str | None:
-    if text is None:
-        return None
-    lines = list(islice(dropwhile(_is_comment, text.splitlines()), MAX_DEFINITION_LINES))
-    end = next((index for index, line in enumerate(lines, start=1) if line.rstrip().endswith(DEFINITION_ENDINGS)), len(lines))
-    return "\n".join(lines[:end])
+def _unit_heading(snapshot: UnitSnapshot) -> list[str]:
+    name = snapshot.qualified_name or f"(the whole {UNIT_NAMES.get(snapshot.kind, snapshot.kind)})"
+    lines = [f"Path: {snapshot.path}"]
+    if snapshot.old_path and snapshot.old_path != snapshot.path:
+        lines.append(f"Renamed from: {snapshot.old_path}")
+    return [*lines, f"Kind: {snapshot.kind}", f"Name: {name}", ""]
 
 
-def _is_comment(line: str) -> bool:
-    text = line.strip()
-    return not text or text.startswith(COMMENT_STARTS)
+def _too_large(snapshot: UnitSnapshot, side_characters: int) -> bool:
+    base, head = snapshot.base_text, snapshot.head_text
+    return base is not None and head is not None and max(len(base), len(head)) > side_characters
+
+
+def _changed_lines(snapshot: UnitSnapshot) -> str:
+    before, after = side_lines(snapshot, Side.BASE), side_lines(snapshot, Side.HEAD)
+    diff = diff_lines([line.text for line in before], [line.text for line in after])
+    changed = [index for index, line in enumerate(diff) if line.change != LineChange.CONTEXT]
+    shown = sorted({index for change in changed for index in range(change - CHANGE_CONTEXT_LINES, change + CHANGE_CONTEXT_LINES + 1) if 0 <= index < len(diff)})
+    lines: list[str] = []
+    for position, index in enumerate(shown):
+        if position and index != shown[position - 1] + 1:
+            lines.append("...")
+        lines.append(_changed_line(diff[index], before, after))
+    return "\n".join(lines)
+
+
+def _changed_line(line: DiffLine, before: list[UnitLine], after: list[UnitLine]) -> str:
+    removed = line.change == LineChange.REMOVED
+    index, source = (line.old_index, before) if removed else (line.new_index, after)
+    mark = "-" if removed else "+" if line.change == LineChange.ADDED else " "
+    number = None if index is None else source[index].file_line
+    return f"{mark}{'' if number is None else number}: {line.text}"
 
 
 def _numbered(snapshot: UnitSnapshot, side: Side) -> str | None:
