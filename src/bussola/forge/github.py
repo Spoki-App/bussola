@@ -45,6 +45,7 @@ from bussola.forge.rate_limits import (
     parse_response,
     rate_limit_message,
     retry_delay,
+    with_jitter,
 )
 
 GH = "gh"
@@ -371,11 +372,11 @@ class GitHubAdapter:
                 message = result.stderr.decode(errors="replace").strip()
                 response = parse_response(result.stdout, message)
                 if result.returncode == 0:
-                    self._next_write_at = self.clock.monotonic() + SECONDS_PER_CREATED_ITEM * created
+                    self._next_write_at = self.clock.monotonic() + with_jitter(SECONDS_PER_CREATED_ITEM * created, self.clock)
                     return _decode(response.body, args)
                 if not is_rate_limited(response, message):
                     raise ForgeError(message or f"gh {args[0]} failed")
-                delay = retry_delay(response.headers, attempt, self.clock.time())
+                delay = with_jitter(retry_delay(response.headers, attempt, self.clock.time()), self.clock)
                 if attempt == RATE_LIMIT_RETRIES or delay > MAX_RATE_LIMIT_WAIT_SECONDS:
                     self._blocked_until = self.clock.monotonic() + delay
                     raise RateLimitError(rate_limit_message(delay))

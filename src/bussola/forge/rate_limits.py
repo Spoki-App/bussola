@@ -1,5 +1,6 @@
 import math
 import re
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Protocol
@@ -8,6 +9,8 @@ SECONDS_PER_CREATED_ITEM = 1.0
 RATE_LIMIT_RETRIES = 2
 RATE_LIMIT_BACKOFF_SECONDS = 20.0
 MAX_RATE_LIMIT_WAIT_SECONDS = 60.0
+JITTER_RATIO = 0.25
+JITTER_SOURCE = secrets.SystemRandom()
 HEADER_END = re.compile(rb"\r?\n\r?\n")
 STATUS_LINE = re.compile(r"^HTTP/\S+ (?P<status>\d{3})")
 STDERR_STATUS = re.compile(r"\(HTTP (?P<status>\d{3})\)")
@@ -20,6 +23,7 @@ class Clock(Protocol):
     def monotonic(self) -> float: ...
     def time(self) -> float: ...
     def sleep(self, seconds: float) -> None: ...
+    def random(self) -> float: ...
 
 
 class SystemClock:
@@ -31,6 +35,13 @@ class SystemClock:
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
+
+    def random(self) -> float:
+        return JITTER_SOURCE.random()
+
+
+def with_jitter(seconds: float, clock: Clock) -> float:
+    return seconds * (1 + JITTER_RATIO * clock.random())
 
 
 @dataclass(frozen=True)

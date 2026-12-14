@@ -81,7 +81,7 @@ describe('submit review', () => {
   })
 
   it('warns that a large review is sent in parts', () => {
-    expect(pendingNote(30)).toBe('30 pending comments will be sent with this review.')
+    expect(pendingNote(20)).toBe('20 pending comments will be sent with this review.')
     expect(pendingNote(137)).toBe('137 pending comments will be sent with this review. They go out in parts to stay within the rate limits of GitHub, so this can take a few minutes.')
   })
 

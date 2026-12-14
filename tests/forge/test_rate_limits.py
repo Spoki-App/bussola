@@ -76,6 +76,18 @@ def test_a_secondary_rate_limit_is_retried_after_the_time_github_asks_for(api: A
     assert result["unsent_comments"] == 0
 
 
+@pytest.mark.usefixtures("small_batches")
+def test_random_jitter_only_lengthens_the_pacing_and_retry_waits(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
+    review = linked_review_with_comments(api, git_repo, fake_gh, ["One", "Two", "Three"])
+    refuse_writes(fake_gh, allow=1, refuse=1, headers={"Retry-After": "8"})
+    fake_gh.clock.jitter = 1.0
+
+    result = submit(api, review, "COMMENT")
+
+    assert fake_gh.clock.sleeps == [2.5, 10.0]
+    assert result["unsent_comments"] == 0
+
+
 def test_without_a_hint_from_github_the_wait_doubles_between_retries(api: ApiClient, git_repo: GitFixture, fake_gh: FakeGh) -> None:
     review = linked_review_with_comments(api, git_repo, fake_gh, ["One"])
     refuse_writes(fake_gh, refuse=2)

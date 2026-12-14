@@ -38,7 +38,7 @@ export function needsSummary(event: ReviewEvent, pendingComments: number): boole
   return event === 'REQUEST_CHANGES' || (event === 'COMMENT' && pendingComments === 0)
 }
 
-export const LARGE_REVIEW_COMMENTS = 30
+export const LARGE_REVIEW_COMMENTS = 20
 
 export function pendingNote(pendingComments: number): string {
   const note = `${plural(pendingComments, 'pending comment')} will be sent with this review.`

@@ -16,6 +16,7 @@ class FakeClock:
     def __init__(self) -> None:
         self.now = 1_800_000_000.0
         self.sleeps: list[float] = []
+        self.jitter = 0.0
 
     def monotonic(self) -> float:
         return self.now
@@ -26,6 +27,9 @@ class FakeClock:
     def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
         self.now += seconds
+
+    def random(self) -> float:
+        return self.jitter
 
 
 class FakeGh:
