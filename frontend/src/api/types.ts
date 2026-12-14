@@ -12,6 +12,38 @@ export interface Reviewer {
   ai: boolean
 }
 
+export type UpdateJobState = 'idle' | 'running' | 'succeeded' | 'failed'
+
+export interface UpdateJob {
+  state: UpdateJobState
+  output: string
+  installed_version: string | null
+  error: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface UpdateStatus {
+  enabled: boolean
+  current_version: string | null
+  latest_version: string | null
+  update_available: boolean
+  release_url: string | null
+  update_command: string | null
+  checked_at: string | null
+  install_method: string
+  can_install: boolean
+  install_note: string | null
+  can_restart: boolean
+  job: UpdateJob
+}
+
+export interface ReleaseNotes {
+  version: string
+  notes: string
+  url: string
+}
+
 export interface Repo {
   id: number
   path: string

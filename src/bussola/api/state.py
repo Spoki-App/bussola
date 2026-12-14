@@ -12,6 +12,7 @@ from bussola.forge.base import ForgeAdapter
 from bussola.identity import GitConfigIdentity
 from bussola.navigation.navigator import Navigator
 from bussola.review.ai_review import RunningReviews
+from bussola.self_update import Updates
 from bussola.storage.ai_cache import DatabaseAiCache
 from bussola.storage.database import Database
 
@@ -25,6 +26,7 @@ class AppState:
     url_opener: Callable[[str], object]
     navigator: Navigator
     ai_factory: Callable[[AiSettings], AiProvider]
+    updates: Updates
     ai_calls: RunningCalls = field(default_factory=RunningCalls)
     ai_reviews: RunningReviews = field(default_factory=RunningReviews)
 

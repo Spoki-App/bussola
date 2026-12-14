@@ -21,7 +21,9 @@ from bussola.identity import GitConfigIdentity
 from bussola.navigation.navigator import Navigator
 from bussola.review.refs import NoBaseBranchError
 from bussola.security import install_security
+from bussola.self_update import Updates
 from bussola.storage.database import Database
+from bussola.updates import UpdateCheckError
 
 INDEX_FILE = "index.html"
 REVALIDATE = {"Cache-Control": "no-cache"}
@@ -35,6 +37,7 @@ ERROR_STATUS: dict[type[Exception], int] = {
     NoBaseBranchError: status.HTTP_400_BAD_REQUEST,
     GitError: status.HTTP_400_BAD_REQUEST,
     ForgeError: status.HTTP_502_BAD_GATEWAY,
+    UpdateCheckError: status.HTTP_502_BAD_GATEWAY,
     AiNotConfiguredError: status.HTTP_400_BAD_REQUEST,
     AiTimeoutError: status.HTTP_504_GATEWAY_TIMEOUT,
     AiCancelledError: status.HTTP_409_CONFLICT,
@@ -48,12 +51,16 @@ def create_app(
     forge: ForgeAdapter | None = None,
     url_opener: Callable[[str], object] | None = None,
     ai_factory: Callable[[AiSettings], AiProvider] | None = None,
+    updates: Updates | None = None,
 ) -> FastAPI:
     navigator = Navigator(settings.data_dir)
+    update_services = updates or Updates.for_settings(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        update_services.checker.start()
         yield
+        update_services.checker.stop()
         navigator.close()
 
     app = FastAPI(title="bussola", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -66,6 +73,7 @@ def create_app(
         url_opener or webbrowser.open_new_tab,
         navigator,
         ai_factory or build_provider,
+        update_services,
     )
     attach_state(app, state)
     for error_type in ERROR_STATUS:

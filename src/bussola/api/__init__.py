@@ -19,6 +19,7 @@ from bussola.api import (
     reviews,
     threads,
     units,
+    updates,
 )
 
 API_PREFIX = "/api"
@@ -28,6 +29,7 @@ def build_api_router() -> APIRouter:
     router = APIRouter(prefix=API_PREFIX)
     modules = (
         health,
+        updates,
         attachments,
         browser,
         repos,

@@ -8,6 +8,7 @@ import type {
   RepositoryScan,
   DiffMode,
   Refs,
+  ReleaseNotes,
   Repo,
   Review,
   ReviewDetail,
@@ -15,6 +16,8 @@ import type {
   Unit,
   UnitDiff,
   UnitFilter,
+  UpdateJob,
+  UpdateStatus,
 } from './types'
 
 const REVIEW_POLL_MS = 5000
@@ -48,6 +51,38 @@ function diffVersion(unit: Unit): string {
 
 export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: () => getJson<Reviewer>('/me') })
+}
+
+const UPDATE_POLL_MS = 60 * 60 * 1000
+export const UPDATE_PROGRESS_POLL_MS = 1000
+const updateKey = ['updates'] as const
+
+export function useUpdateStatus() {
+  return useQuery({
+    queryKey: updateKey,
+    queryFn: () => getJson<UpdateStatus>('/updates'),
+    staleTime: UPDATE_POLL_MS,
+    refetchInterval: (query) => (query.state.data?.job.state === 'running' ? UPDATE_PROGRESS_POLL_MS : UPDATE_POLL_MS),
+    retry: false,
+  })
+}
+
+export function useReleaseNotes(version: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['update-notes', version],
+    queryFn: () => getJson<ReleaseNotes[]>('/updates/notes'),
+    enabled: enabled && version !== null,
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
+export function useInstallUpdate() {
+  return useInvalidatingMutation([updateKey], () => postJson<UpdateJob>('/updates/install'))
+}
+
+export function useRestartBussola() {
+  return useMutation({ mutationFn: (force: boolean) => postJson<{ restarting: boolean }>('/updates/restart', { force }) })
 }
 
 export function useRepos() {

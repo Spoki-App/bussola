@@ -61,7 +61,7 @@ You need Python 3.12+ and git, plus the [GitHub CLI](https://cli.github.com) sig
 | **[Moved code, found](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md#moved-code-found-for-you)** | Moved or extracted code is linked both ways, and marked **identical** when it did not change. Compare any two ranges, or a range with the clipboard. |
 | **[GitHub, both ways](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md#github-both-ways)** | Open a pull request from its link, reply to its comments, submit **Comment**, **Approve** or **Request changes**, and **Merge**. No GitHub? Review any two local branches. |
 | **[Long reading sessions](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md#made-for-long-reading-sessions)** | Changed words marked, split or unified diffs, line wrap, your code font, a shortcut for everything, and the themes you already have in VS Code, Cursor or Windsurf. |
-| **[Local and private](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md#local-and-private)** | One SQLite file on your machine, a server on `127.0.0.1` with a session token, network only when you ask. |
+| **[Local and private](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md#local-and-private)** | One SQLite file on your machine, a server on `127.0.0.1` with a session token, network only when you ask, plus a daily update check you can turn off. |
 
 **[See every feature in action, with how to use it →](https://github.com/Spoki-App/bussola/blob/main/docs/FEATURES.md)**
 
@@ -121,7 +121,7 @@ Models, endpoints, limits and prompts: [AI providers](https://github.com/Spoki-A
 
 - **Local.** Reviews, approvals and comments live in one SQLite file on your machine. Code is read only from git, never from your working tree.
 - **Locked to you.** The server listens on `127.0.0.1`, every call needs a session token, and requests for other hosts are rejected.
-- **Quiet.** The network is used only for `git fetch`, `gh` (when you sync, or every few minutes while a pull request review is open) and the AI provider you chose.
+- **Quiet.** The network is used only for `git fetch`, `gh` (when you sync, or every few minutes while a pull request review is open), the AI provider you chose, and once a day a request to PyPI for the latest bussola version, which sends nothing about you or your code (plus its release notes from GitHub when you open **Read more**). `BUSSOLA_UPDATE_CHECK=0` turns it off.
 - **No tokens stored.** GitHub goes through your own `gh` login.
 
 Details: [Security](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#security) and [Data](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#data). Report vulnerabilities privately: [SECURITY.md](https://github.com/Spoki-App/bussola/blob/main/SECURITY.md).
@@ -129,6 +129,8 @@ Details: [Security](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md
 ## Status
 
 Used on real pull requests, but young: until 1.0, commands, options and the UI may change between minor versions. Your data is kept across upgrades, and the database migrates itself at startup. What changed: [CHANGELOG.md](https://github.com/Spoki-App/bussola/blob/main/CHANGELOG.md).
+
+bussola tells you when a new version is out, at the top of the page and when `bussola serve` starts. **Update now** installs it the way you installed bussola (`uv tool upgrade bussola`, `pipx upgrade bussola` or pip in a virtual environment) and then restarts bussola on the same port, keeping your reviews, comments and the text you are writing; from a clone, or when it cannot update itself, it shows the command to run instead. Details and how to turn the check off: [Updates](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#updates).
 
 ## FAQ
 

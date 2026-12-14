@@ -2,7 +2,7 @@
 
 Every command, option and setting, in detail. For a tour of what bussola does, with pictures, start from the [features](FEATURES.md). For the rules behind units, approvals and threads, see [design.md](design.md).
 
-- [Install](#install)
+- [Install](#install) and [updates](#updates), including [updating from bussola](#updating-from-bussola)
 - [Usage](#usage) and [shell completion](#shell-completion)
 - [Reviewing](#reviewing)
 - [Comparing code](#comparing-code)
@@ -35,6 +35,52 @@ uv tool install .
 ```
 
 The UI build goes to `src/bussola/static/` and is packaged with the Python wheel, so rebuild it before reinstalling.
+
+## Updates
+
+bussola checks once a day whether a newer version is on [PyPI](https://pypi.org/project/bussola/), where releases are published. When there is one, a bar at the top of the page names it with an **Update now** button, and `bussola serve` prints the same line when it starts. **Read more** opens the release notes of every version since yours, **Update now** and the command to update from a terminal. **Dismiss** hides the bar until the next version, in that browser.
+
+### Updating from bussola
+
+**Update now** runs the update the way bussola was installed, in the background. Its output is under **Output** in the bar, closed by default:
+
+| Installed with | bussola runs | |
+|---|---|---|
+| `uv tool install bussola` | `uv tool upgrade bussola` | needs `uv` on the `PATH` bussola was started with |
+| `pipx install bussola` | `pipx upgrade bussola` | needs `pipx` on that `PATH` |
+| `pip install bussola` in a virtual environment | `<that environment's python> -m pip install --upgrade bussola` | needs pip in that environment |
+| a clone (`uv sync`, or `uv tool install .`) | nothing | the bar shows, in a box with a copy button, the commands to pull, rebuild the UI and reinstall from the clone |
+| anything else (pip outside a virtual environment, a git or file link) | nothing | the bar says why and shows the command to run by hand |
+
+When the update fails, the bar shows why, with the command's output, **Try again** and the command to run by hand. When it succeeds, bussola checks the version now installed and offers **Restart now**:
+
+- **Restarting** asks first, then stops bussola gracefully and starts the new version in the same process, on the same port and with the same session token, so the page stays signed in. It takes a few seconds.
+- **If an AI action is running** (a review, the chat, **Describe** or **Rate impact**), bussola says so and restarts only after **Restart anyway**, which cancels it.
+- **Nothing is lost:** reviews, approvals and comments are in the database, which is not touched by the update, and the page is not reloaded, so what you are writing in a comment box stays there. Once the new version answers, the page refreshes its data and offers **Reload page** to load the new interface, warning you first if a comment box still has text in it.
+- **One at a time:** a second update, from another tab or another `bussola serve` on the same machine, is refused while one is running. The command runs for at most 10 minutes.
+- bussola restarts itself only when it was started with `bussola serve`. If it was not, restart it by hand.
+
+Updating by hand works as before, for example:
+
+```bash
+uv tool upgrade bussola
+```
+
+Then restart `bussola serve`.
+
+### The update check
+
+- **When:** in the background, as soon as `bussola serve` starts and then every 24 hours while it runs. Startup never waits for it, and the request gives up after 3 seconds.
+- **What is sent:** one HTTPS request to `https://pypi.org/pypi/bussola/json`, with no data about you, your repositories or your code. **Read more** loads the release notes from the GitHub releases of bussola (`https://api.github.com/repos/Spoki-App/bussola/releases`) only when you open it, once per version; if they cannot be loaded it links to the release page instead.
+- **Cache:** the answer is kept in `update-check.json` in the [data directory](#data), so restarts within a day do not ask again. When PyPI cannot be reached or refuses the request, nothing is shown and bussola tries again an hour later.
+- **Turning it off:** set `BUSSOLA_UPDATE_CHECK=0` (also `false`, `off` or `no`) in the environment `bussola serve` runs in, or add this to your user `config.toml` (see [AI providers](#ai-providers) for where it is):
+
+  ```toml
+  [updates]
+  check = false
+  ```
+
+  Either takes effect at the next start. bussola also skips the check when `config.toml` cannot be read, and **Save** in the AI settings refuses to rewrite a file whose `[updates]` section has a mistake, naming it, so a mistake never turns the check back on. With the check off, no update bar is shown and bussola never runs an update.
 
 ## Usage
 
@@ -408,7 +454,7 @@ The tab of each feature also holds its prompt, for example to focus on security 
 
 ## Data
 
-Reviews, approvals and comments are stored in SQLite at `platformdirs.user_data_dir("bussola")/bussola.db` (on macOS `~/Library/Application Support/bussola`). Set `BUSSOLA_DATA_DIR` to use another directory. Language servers run on copies of reviewed commits in its `checkouts` folder, which is removed when bussola stops. Images attached to comments are kept in its `attachments` folder.
+Reviews, approvals and comments are stored in SQLite at `platformdirs.user_data_dir("bussola")/bussola.db` (on macOS `~/Library/Application Support/bussola`). Set `BUSSOLA_DATA_DIR` to use another directory. Language servers run on copies of reviewed commits in its `checkouts` folder, which is removed when bussola stops. Images attached to comments are kept in its `attachments` folder, and the result of the last [update check](#updates) in `update-check.json`.
 
 A registered repository is remembered by its path and its first commit. If you move it, add it again from the new location and its reviews follow.
 
@@ -421,7 +467,8 @@ The server is meant for one person on one machine.
 - **Host check:** requests whose `Host` header is not `127.0.0.1:<port>`, `localhost:<port>`, `[::1]:<port>` or the `--host` you passed are rejected, which blocks DNS rebinding.
 - **Git refs and files:** refs are validated with `git rev-parse --verify --end-of-options` before use. File contents are read only from the git object database.
 - **bussola:// links:** a link chooses what to open. Like **Open pull request**, opening a pull request link fetches it with `git fetch` into `refs/bussola/pull/<number>` and starts its review if there is none. Its parameters are validated (repository name, numbers, a relative file path, a thread or comment id), anything else in it is ignored, and no link approves, resolves, sends or deletes anything.
+- **Updating:** the only command the server runs for an update is the fixed one for the way bussola was installed (see [Updating from bussola](#updating-from-bussola)), with no input from the page, and only when you press **Update now**. A restart needs a successful update first.
 - **Opening links:** GitHub links are opened by the server in your default browser, as a new tab, so they work even when the bussola page runs in an app-style window. The server only opens `https://github.com` addresses.
-- **Outbound traffic:** the only network access is `git fetch` when you ask for it (including by opening a pull request link), `gh` when you sync or have a pull request review open, downloads of images attached on GitHub shown in comments and descriptions, and requests to the AI provider you configured, only when you start an AI action or test the connection (see [AI providers](#ai-providers)). Language servers are started with downloads turned off (`GOPROXY=off` for gopls, no automatic type acquisition for TypeScript).
+- **Outbound traffic:** the only network access is `git fetch` when you ask for it (including by opening a pull request link), `gh` when you sync or have a pull request review open, downloads of images attached on GitHub shown in comments and descriptions, requests to the AI provider you configured, only when you start an AI action or test the connection (see [AI providers](#ai-providers)), and a daily request to PyPI for the latest version, unless you [turn it off](#the-update-check). **Read more** in the update bar loads the release notes from GitHub when you open it. **Update now** runs `uv`, `pipx` or `pip`, which download the new version from PyPI, only when you press it. Language servers are started with downloads turned off (`GOPROXY=off` for gopls, no automatic type acquisition for TypeScript).
 - **Rendered Markdown:** HTML in comments and descriptions is sanitized with GitHub's rules before it is shown. Attached images are served from `/api/forge/asset` only for `https://github.com/.../assets/...` links and only when they are images, with a sandboxing Content-Security-Policy.
 

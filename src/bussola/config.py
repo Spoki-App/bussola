@@ -34,6 +34,12 @@ def load_repo_config(root: Path) -> RepoConfig:
     return RepoConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
 
 
+class UpdatesConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    check: bool = True
+
+
 @dataclass(frozen=True)
 class AppSettings:
     data_dir: Path
@@ -43,6 +49,7 @@ class AppSettings:
     allowed_hosts: frozenset[str] = field(default_factory=frozenset)
     config_file: Path | None = None
     port: int | None = None
+    update_check: bool = False
 
 
 def default_data_dir() -> Path:
