@@ -155,7 +155,7 @@ More in the guide: [Reviewing](GUIDE.md#reviewing), [Themes](GUIDE.md#themes).
 
 ## Local and private
 
-bussola is a local app for one person. It serves the UI on `127.0.0.1` behind a session token, reads code only from your git clone, and keeps reviews, approvals and comments in a SQLite file on your machine. It goes on the network only when you ask: `git fetch` when you sync, `gh` for pull requests, and an AI provider only for the AI features you use.
+bussola is a local app for one person. It serves the UI on `127.0.0.1` behind a session token, reads code only from your git clone, and keeps reviews, approvals and comments in a SQLite file on your machine. It goes on the network only when you ask: `git fetch` when you sync, `gh` for pull requests, and an AI provider only for the AI features you use. The one exception is a daily check of the latest version on PyPI, which you can [turn off](GUIDE.md#updates).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/features/local-dark.svg">

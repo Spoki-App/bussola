@@ -12,7 +12,7 @@ import platformdirs
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from bussola.ai.base import AiNotConfiguredError, describe_validation_error
-from bussola.config import APP_NAME
+from bussola.config import APP_NAME, UpdatesConfig
 
 CONFIG_DIR_ENV = "BUSSOLA_CONFIG_DIR"
 CONFIG_FILE = "config.toml"
@@ -153,6 +153,7 @@ class UserConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     ai: UserAiConfig = UserAiConfig()
+    updates: UpdatesConfig = UpdatesConfig()
 
 
 @dataclass(frozen=True)
@@ -230,6 +231,9 @@ def save_user_ai_config(path: Path, ai: UserAiConfig) -> None:
     prompts = ai.prompts.custom()
     if prompts:
         lines += ["", "[ai.prompts]", *(f"{name} = {_toml_text(text)}" for name, text in prompts.items())]
+    updates = _saved_updates(path).model_dump(exclude_defaults=True)
+    if updates:
+        lines += ["", "[updates]", *_toml_values(updates)]
     text = "\n".join(lines) + "\n"
     if UserConfig.model_validate(tomllib.loads(text)).ai != ai:
         raise ValueError("these values cannot be written as TOML")
@@ -238,6 +242,13 @@ def save_user_ai_config(path: Path, ai: UserAiConfig) -> None:
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", delete=False) as handle:
         handle.write(text)
     Path(handle.name).replace(target)
+
+
+def _saved_updates(path: Path) -> UpdatesConfig:
+    try:
+        return UpdatesConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8")).get("updates", {}))
+    except (OSError, ValueError):
+        return UpdatesConfig()
 
 
 def _toml_values(values: Mapping[str, object]) -> list[str]:

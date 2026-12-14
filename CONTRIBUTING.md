@@ -6,7 +6,7 @@ Thanks for helping with bussola. Bug reports, ideas and pull requests are welcom
 
 Every change should keep bussola:
 
-- **Local:** your code never leaves your machine. Network access is `git fetch` and `gh`, and only when the user asks for it or has a pull request review open.
+- **Local:** your code never leaves your machine. Network access is `git fetch` and `gh`, and only when the user asks for it or has a pull request review open. The one exception is the daily update check against PyPI, which sends nothing about the user and can be turned off.
 - **Content-based:** approvals and threads follow code by its content, not by commit or line number.
 - **Quiet:** nothing is written to the repository, its branches or GitHub without an explicit action.
 - **Small:** few dependencies, one process, one SQLite file.

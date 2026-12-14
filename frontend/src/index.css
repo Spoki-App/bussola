@@ -3469,3 +3469,31 @@ button.danger {
   font-size: 12px;
   font-weight: 650;
 }
+
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 6px var(--page-inset);
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-subtle);
+  font-size: 13px;
+}
+
+.update-notice p {
+  margin: 0;
+}
+
+.update-notice-current {
+  color: var(--muted);
+}
+
+.update-notice-command button.link {
+  margin-left: 6px;
+}
+
+.update-notice > button.link {
+  margin-left: auto;
+}

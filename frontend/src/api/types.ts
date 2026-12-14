@@ -12,6 +12,16 @@ export interface Reviewer {
   ai: boolean
 }
 
+export interface UpdateStatus {
+  enabled: boolean
+  current_version: string | null
+  latest_version: string | null
+  update_available: boolean
+  release_url: string | null
+  update_command: string | null
+  checked_at: string | null
+}
+
 export interface Repo {
   id: number
   path: string

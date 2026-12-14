@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from bussola.review.context import ReviewContext
     from bussola.storage.models import Repo
     from bussola.storage.repositories import Store
+    from bussola.updates import UpdateChecker
 
 BROWSER_OPEN_DELAY_SECONDS = 1.0
 SHORT_SHA_LENGTH = 12
@@ -62,19 +63,22 @@ def serve(
 ) -> None:
     """Start the review UI."""
     from bussola.app import create_app
+    from bussola.updates import UpdateChecker, update_check_enabled
 
     host = host.removeprefix("[").removesuffix("]")
     if not is_local_host(host):
         typer.secho(f"warning: listening on {host} exposes your repositories to other machines on the network", fg=typer.colors.YELLOW, err=True)
     identity_dir = repo or Path.cwd()
     token = os.environ.pop(TOKEN_ENV, None) or new_token()
+    config_file = default_config_file()
     settings = AppSettings(
         data_dir=default_data_dir().resolve(),
         identity_dir=identity_dir,
         token=token,
         allowed_hosts=allowed_hosts_for(host, port),
         port=port,
-        config_file=default_config_file(),
+        config_file=config_file,
+        update_check=update_check_enabled(config_file),
     )
     if register:
         _register_if_repo(settings.data_dir, identity_dir)
@@ -83,7 +87,19 @@ def serve(
     if not no_open:
         threading.Timer(BROWSER_OPEN_DELAY_SECONDS, open_url, args=[url]).start()
     typer.echo(f"bussola listening on {url}")
-    run_published(create_app(settings), settings.data_dir, address)
+    updates = UpdateChecker.for_settings(settings)
+    _echo_update_notice(updates)
+    run_published(create_app(settings, updates=updates), settings.data_dir, address)
+
+
+def _echo_update_notice(updates: "UpdateChecker") -> None:
+    status = updates.status()
+    if status.update_available:
+        typer.secho(
+            f"bussola {status.latest_version} is available (you have {status.current_version}). Update with: {status.update_command}",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
 
 
 app.command(COMMAND)(open_link)

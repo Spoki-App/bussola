@@ -22,6 +22,7 @@ from bussola.navigation.navigator import Navigator
 from bussola.review.refs import NoBaseBranchError
 from bussola.security import install_security
 from bussola.storage.database import Database
+from bussola.updates import UpdateChecker
 
 INDEX_FILE = "index.html"
 REVALIDATE = {"Cache-Control": "no-cache"}
@@ -48,12 +49,16 @@ def create_app(
     forge: ForgeAdapter | None = None,
     url_opener: Callable[[str], object] | None = None,
     ai_factory: Callable[[AiSettings], AiProvider] | None = None,
+    updates: UpdateChecker | None = None,
 ) -> FastAPI:
     navigator = Navigator(settings.data_dir)
+    update_checker = updates or UpdateChecker.for_settings(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        update_checker.start()
         yield
+        update_checker.stop()
         navigator.close()
 
     app = FastAPI(title="bussola", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -66,6 +71,7 @@ def create_app(
         url_opener or webbrowser.open_new_tab,
         navigator,
         ai_factory or build_provider,
+        update_checker,
     )
     attach_state(app, state)
     for error_type in ERROR_STATUS:

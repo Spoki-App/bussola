@@ -15,6 +15,7 @@ import type {
   Unit,
   UnitDiff,
   UnitFilter,
+  UpdateStatus,
 } from './types'
 
 const REVIEW_POLL_MS = 5000
@@ -48,6 +49,18 @@ function diffVersion(unit: Unit): string {
 
 export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: () => getJson<Reviewer>('/me') })
+}
+
+const UPDATE_POLL_MS = 60 * 60 * 1000
+
+export function useUpdateStatus() {
+  return useQuery({
+    queryKey: ['updates'],
+    queryFn: () => getJson<UpdateStatus>('/updates'),
+    staleTime: UPDATE_POLL_MS,
+    refetchInterval: UPDATE_POLL_MS,
+    retry: false,
+  })
 }
 
 export function useRepos() {

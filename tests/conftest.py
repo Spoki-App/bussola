@@ -6,6 +6,11 @@ from tests.apiclient import ApiClient
 from tests.gitrepo import GitFixture
 
 
+@pytest.fixture(autouse=True)
+def no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUSSOLA_UPDATE_CHECK", "off")
+
+
 @pytest.fixture
 def git_repo(tmp_path: Path) -> GitFixture:
     return GitFixture.create(tmp_path / "repo")
