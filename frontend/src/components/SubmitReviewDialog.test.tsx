@@ -37,7 +37,7 @@ function overview(viewer: string): ForgeOverview {
 
 const SUBMITTED: ReviewSubmitResult = {
   event: 'APPROVE',
-  published: { review_url: 'https://github.com/acme/widgets/pull/7#pullrequestreview-1', outcomes: [] },
+  published: { review_url: 'https://github.com/acme/widgets/pull/7#pullrequestreview-1', outcomes: [], stopped: null },
   unsent_comments: 0,
 }
 

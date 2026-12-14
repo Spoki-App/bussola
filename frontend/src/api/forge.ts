@@ -38,7 +38,7 @@ export function useSubmitReview(reviewId: number) {
   return useMutation({
     mutationFn: (request: { event: ReviewEvent; body: string }) => postJson<ReviewSubmitResult>(`/reviews/${String(reviewId)}/forge/review`, request),
     onSuccess: (result) => {
-      if (result.published.review_url) {
+      if (result.published.review_url && !result.published.stopped) {
         client.setQueryData<ForgeOverview>(forgeKey(reviewId), (overview) => overview && { ...overview, viewer_reviewed_at: new Date().toISOString() })
       }
       void invalidate(client, [keys.review(reviewId), threadsKey(reviewId), githubSyncKey(reviewId)])

@@ -15,7 +15,7 @@ function outcome(status: PublishOutcome['status']): PublishOutcome {
 
 describe('syncMessage', () => {
   it('reports new commits and sent comments', () => {
-    const published = { review_url: 'https://github.com/acme/widgets/pull/7#r1', outcomes: [outcome('published'), outcome('updated'), outcome('failed')] }
+    const published = { review_url: 'https://github.com/acme/widgets/pull/7#r1', outcomes: [outcome('published'), outcome('updated'), outcome('failed')], stopped: null }
 
     expect(syncMessage(result({ refresh: { revision, created: true, warning: null }, published }))).toBe(
       'New commits found: revision 2 recorded. Sent 2 comments to GitHub.',
@@ -24,6 +24,14 @@ describe('syncMessage', () => {
 
   it('explains why comments were not sent', () => {
     expect(syncMessage(result({ publish_error: 'Push the branch first.' }))).toBe('No new commits. Comments not sent: Push the branch first.')
+  })
+
+  it('says how many comments are left to send when GitHub stopped the sync', () => {
+    const published = { review_url: null, outcomes: [outcome('published')], stopped: 'GitHub is limiting how fast comments can be created. Try again in about 2 minutes.' }
+
+    expect(syncMessage(result({ published, unsent_comments: 4 }))).toBe(
+      'No new commits. Sent 1 comment to GitHub. 4 comments not sent yet and kept for later: GitHub is limiting how fast comments can be created. Try again in about 2 minutes. Press Sync to send them.',
+    )
   })
 
   it('reports files marked as viewed', () => {

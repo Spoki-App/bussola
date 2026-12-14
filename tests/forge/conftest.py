@@ -6,15 +6,33 @@ from typing import Any
 
 import pytest
 
+from bussola.forge.github import GitHubAdapter
 from tests.gitrepo import GitFixture
 
 FAKE_GH_DIR = Path(__file__).parent.parent / "fakegh"
 
 
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1_800_000_000.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def time(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
 class FakeGh:
-    def __init__(self, state_path: Path, log_path: Path) -> None:
+    def __init__(self, state_path: Path, log_path: Path, clock: FakeClock) -> None:
         self.state_path = state_path
         self.log_path = log_path
+        self.clock = clock
 
     def configure(self, **state: Any) -> None:
         current = json.loads(self.state_path.read_text())
@@ -44,7 +62,9 @@ def fake_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     monkeypatch.setenv("FAKE_GH_STATE", str(state))
     monkeypatch.setenv("FAKE_GH_LOG", str(log))
     monkeypatch.setenv("PATH", f"{FAKE_GH_DIR}{os.pathsep}{os.environ['PATH']}")
-    return FakeGh(state, log)
+    clock = FakeClock()
+    monkeypatch.setattr(GitHubAdapter, "clock", clock)
+    return FakeGh(state, log, clock)
 
 
 @pytest.fixture

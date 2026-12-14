@@ -371,6 +371,7 @@ class PublishOutcomeOut(BaseModel):
 class PublishOut(BaseModel):
     review_url: str | None
     outcomes: list[PublishOutcomeOut]
+    stopped: str | None = None
 
 
 class ReviewSubmitIn(BaseModel):

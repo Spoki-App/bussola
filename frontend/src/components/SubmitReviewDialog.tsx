@@ -6,8 +6,17 @@ import { useForge, useSubmitReview } from '../api/forge'
 import { useThreads } from '../api/threads'
 import type { ReviewEvent, ReviewSubmitResult } from '../api/types'
 import { useModalDialog } from '../hooks/useModalDialog'
-import { REVIEW_EVENTS, aiReviewDraft, isOwnPullRequest, latestNewAiReview, needsSummary, type AiReviewDraft } from '../review/submitReview'
-import { plural } from '../review/text'
+import {
+  REVIEW_EVENTS,
+  SUBMIT_STEPS,
+  aiReviewDraft,
+  isOwnPullRequest,
+  latestNewAiReview,
+  needsSummary,
+  pendingNote,
+  submittedMessage,
+  type AiReviewDraft,
+} from '../review/submitReview'
 import { ErrorNote } from './Badges'
 import { Composer } from './Composer'
 
@@ -29,16 +38,22 @@ export function SubmitReviewDialog({ reviewId, pendingComments, summary, default
   const forge = useForge(reviewId)
   const submit = useSubmitReview(reviewId)
   const [chosen, setEvent] = useState<ReviewEvent | null>(null)
+  const [partial, setPartial] = useState<ReviewSubmitResult | null>(null)
   const own = isOwnPullRequest(forge.data)
   const event = own ? 'COMMENT' : (chosen ?? defaultEvent)
   const required = needsSummary(event, pendingComments)
   const missingSummary = required && !summary.trim()
 
   const send = (body: string) => {
+    setPartial(null)
     submit.mutateAsync({ event, body }).then(
       (result) => {
         onSubmitted(result)
-        close()
+        if (result.published.stopped) {
+          setPartial(result)
+        } else {
+          close()
+        }
       },
       () => undefined,
     )
@@ -77,7 +92,8 @@ export function SubmitReviewDialog({ reviewId, pendingComments, summary, default
           })}
         </fieldset>
         {own && <p className="muted">{OWN_PULL_REQUEST}</p>}
-        {pendingComments > 0 && <p className="muted">{`${plural(pendingComments, 'pending comment')} will be sent with this review.`}</p>}
+        {pendingComments > 0 && <p className="muted">{pendingNote(pendingComments)}</p>}
+        {partial && <p className="notice" role="status">{`${submittedMessage(partial)} ${SUBMIT_STEPS.stopped}`}</p>}
         {submit.error && <ErrorNote message={describeError(submit.error)} />}
       </Composer>
     </dialog>
@@ -132,7 +148,9 @@ export function SubmitReview({ reviewId, revisionId, pendingComments, onSubmitte
           defaultEvent={defaultEvent}
           onSummaryChange={setSummary}
           onSubmitted={(result) => {
-            setSummary('')
+            if (!result.published.stopped) {
+              setSummary('')
+            }
             onSubmitted(result)
           }}
           onClose={() => { setOpen(false) }}

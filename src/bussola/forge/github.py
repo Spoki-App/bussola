@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,11 +28,23 @@ from bussola.forge.base import (
     MergeRequest,
     PullRequest,
     PullRequestReview,
+    RateLimitError,
     RemoteComment,
     RemoteNote,
     RemoteThread,
     ReviewSubmission,
     SubmittedReview,
+)
+from bussola.forge.rate_limits import (
+    MAX_RATE_LIMIT_WAIT_SECONDS,
+    RATE_LIMIT_RETRIES,
+    SECONDS_PER_CREATED_ITEM,
+    Clock,
+    SystemClock,
+    is_rate_limited,
+    parse_response,
+    rate_limit_message,
+    retry_delay,
 )
 
 GH = "gh"
@@ -165,7 +178,13 @@ type JsonObject = dict[str, Any]
 
 class GitHubAdapter:
     provider: str = PROVIDER
+    clock: Clock = SystemClock()
     _viewer: str | None = None
+
+    def __init__(self) -> None:
+        self._writes = threading.Lock()
+        self._next_write_at = 0.0
+        self._blocked_until = 0.0
 
     def status(self) -> ForgeStatus:
         if shutil.which(GH) is None:
@@ -214,23 +233,27 @@ class GitHubAdapter:
             "comments": [_inline_payload(item) for item in submission.comments],
             "event": submission.event.value,
         }
-        review = self._json(["api", "--method", "POST", f"repos/{_repo(repository)}/pulls/{number}/reviews", "--input", "-"], payload)
+        endpoint = f"repos/{_repo(repository)}/pulls/{number}/reviews"
+        review = self._write(["api", "--method", "POST", endpoint, "--input", "-"], payload, created=max(len(submission.comments), 1))
         review_id = f"{REVIEW_PREFIX}{review['id']}" if "id" in review else None
         if not submission.comments:
             return SubmittedReview(review.get("html_url"), [], review_id)
-        comments = self._paginated(f"repos/{_repo(repository)}/pulls/{number}/reviews/{review['id']}/comments")
+        try:
+            comments = self._paginated(f"{endpoint}/{review['id']}/comments")
+        except ForgeError:
+            comments = []
         return SubmittedReview(review.get("html_url"), _match_comments(submission, comments), review_id)
 
     def create_file_comment(self, repository: str, number: int, commit_id: str, path: str, body: str) -> RemoteComment:
         payload = {"body": body, "commit_id": commit_id, "path": path, "subject_type": "file"}
-        return _remote(self._json(["api", "--method", "POST", f"repos/{_repo(repository)}/pulls/{number}/comments", "--input", "-"], payload))
+        return _remote(self._write(["api", "--method", "POST", f"repos/{_repo(repository)}/pulls/{number}/comments", "--input", "-"], payload))
 
     def reply(self, repository: str, number: int, remote_id: str, body: str) -> RemoteComment:
         endpoint = f"repos/{_repo(repository)}/pulls/{number}/comments/{_numeric(remote_id)}/replies"
-        return _remote(self._json(["api", "--method", "POST", endpoint, "--input", "-"], {"body": body}))
+        return _remote(self._write(["api", "--method", "POST", endpoint, "--input", "-"], {"body": body}))
 
     def update_comment(self, repository: str, remote_id: str, body: str) -> None:
-        self._json(["api", "--method", "PATCH", f"repos/{_repo(repository)}/pulls/comments/{_numeric(remote_id)}", "--input", "-"], {"body": body})
+        self._write(["api", "--method", "PATCH", f"repos/{_repo(repository)}/pulls/comments/{_numeric(remote_id)}", "--input", "-"], {"body": body})
 
     def pull_request_conversation(self, repository: str, number: int) -> Conversation:
         owner, name = _repo(repository).split("/")
@@ -338,11 +361,33 @@ class GitHubAdapter:
         return [item for page in pages for item in page]
 
     def _json(self, args: list[str], payload: JsonObject | None = None) -> Any:
-        result = self._run(args, payload=payload)
-        try:
-            return json.loads(result.stdout or b"null")
-        except json.JSONDecodeError as error:
-            raise ForgeError(f"Unexpected output from gh {args[0]}") from error
+        return _decode(self._run(args, payload=payload).stdout, args)
+
+    def _write(self, args: list[str], payload: JsonObject, created: int = 1) -> Any:
+        with self._writes:
+            for attempt in range(RATE_LIMIT_RETRIES + 1):
+                self._wait_for_turn()
+                result = self._run([*args, "--include"], payload=payload, check=False)
+                message = result.stderr.decode(errors="replace").strip()
+                response = parse_response(result.stdout, message)
+                if result.returncode == 0:
+                    self._next_write_at = self.clock.monotonic() + SECONDS_PER_CREATED_ITEM * created
+                    return _decode(response.body, args)
+                if not is_rate_limited(response, message):
+                    raise ForgeError(message or f"gh {args[0]} failed")
+                delay = retry_delay(response.headers, attempt, self.clock.time())
+                if attempt == RATE_LIMIT_RETRIES or delay > MAX_RATE_LIMIT_WAIT_SECONDS:
+                    self._blocked_until = self.clock.monotonic() + delay
+                    raise RateLimitError(rate_limit_message(delay))
+                self.clock.sleep(delay)
+            raise RateLimitError(rate_limit_message(MAX_RATE_LIMIT_WAIT_SECONDS))
+
+    def _wait_for_turn(self) -> None:
+        now = self.clock.monotonic()
+        if now < self._blocked_until:
+            raise RateLimitError(rate_limit_message(self._blocked_until - now))
+        if now < self._next_write_at:
+            self.clock.sleep(self._next_write_at - now)
 
     def _run(self, args: list[str], *, payload: JsonObject | None = None, check: bool = True) -> subprocess.CompletedProcess[bytes]:
         executable = shutil.which(GH)
@@ -358,6 +403,13 @@ class GitHubAdapter:
         if check and result.returncode != 0:
             raise ForgeError(result.stderr.decode(errors="replace").strip() or f"gh {args[0]} failed")
         return result
+
+
+def _decode(output: bytes, args: list[str]) -> Any:
+    try:
+        return json.loads(output or b"null")
+    except json.JSONDecodeError as error:
+        raise ForgeError(f"Unexpected output from gh {args[0]}") from error
 
 
 def open_url(request: urllib.request.Request, timeout: float) -> Any:
