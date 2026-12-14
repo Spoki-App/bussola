@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AiReviewRun, AiReviewRunDetail, PublishOutcome, Thread } from '../api/types'
-import { aiReviewDraft, latestNewAiReview, needsSummary, submittedMessage } from './submitReview'
+import { aiReviewDraft, latestNewAiReview, needsSummary, pendingNote, submittedMessage } from './submitReview'
 
 const sent: PublishOutcome = { comment_ids: ['a'], status: 'published', detail: 'Review comment', url: null }
 const failed: PublishOutcome = { comment_ids: ['b'], status: 'failed', detail: 'HTTP 422', url: null }
@@ -68,12 +68,24 @@ describe('submit review', () => {
   })
 
   it('says what was submitted, leaving unsent comments to the sync that follows', () => {
-    const message = submittedMessage({ event: 'REQUEST_CHANGES', published: { review_url: 'https://github.com/acme/widgets/pull/7#pullrequestreview-1', outcomes: [sent, sent, failed] }, unsent_comments: 1 })
+    const message = submittedMessage({ event: 'REQUEST_CHANGES', published: { review_url: 'https://github.com/acme/widgets/pull/7#pullrequestreview-1', outcomes: [sent, sent, failed], stopped: null }, unsent_comments: 1 })
 
     expect(message).toBe('Changes requested on GitHub. Sent 2 comments to GitHub.')
   })
 
+  it('says how many comments are left when GitHub stopped the review part way, without claiming the verdict was sent', () => {
+    const stopped = 'GitHub is limiting how fast comments can be created. Try again in about 2 minutes.'
+    const message = submittedMessage({ event: 'APPROVE', published: { review_url: 'https://github.com/acme/widgets/pull/7#pullrequestreview-1', outcomes: [sent, sent], stopped }, unsent_comments: 5 })
+
+    expect(message).toBe(`Sent 2 comments to GitHub. 5 comments not sent yet and kept for later: ${stopped}`)
+  })
+
+  it('warns that a large review is sent in parts', () => {
+    expect(pendingNote(20)).toBe('20 pending comments will be sent with this review.')
+    expect(pendingNote(137)).toBe('137 pending comments will be sent with this review. They go out in parts to stay within the rate limits of GitHub, so this can take a few minutes.')
+  })
+
   it('names only the comments when no review was needed', () => {
-    expect(submittedMessage({ event: 'COMMENT', published: { review_url: null, outcomes: [sent] }, unsent_comments: 0 })).toBe('Sent 1 comment to GitHub.')
+    expect(submittedMessage({ event: 'COMMENT', published: { review_url: null, outcomes: [sent], stopped: null }, unsent_comments: 0 })).toBe('Sent 1 comment to GitHub.')
   })
 })

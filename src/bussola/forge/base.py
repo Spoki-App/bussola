@@ -8,6 +8,10 @@ class ForgeError(Exception):
     pass
 
 
+class RateLimitError(ForgeError):
+    pass
+
+
 class ReviewEvent(StrEnum):
     COMMENT = "COMMENT"
     APPROVE = "APPROVE"

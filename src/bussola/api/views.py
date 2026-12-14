@@ -90,7 +90,7 @@ def review_detail_out(context: ReviewContext, repo: Repo) -> ReviewDetailOut:
 
 def publish_out(result: PublishResult) -> PublishOut:
     outcomes = [PublishOutcomeOut(comment_ids=list(item.comment_ids), status=item.status.value, detail=item.detail, url=item.url) for item in result.outcomes]
-    return PublishOut(review_url=result.review_url, outcomes=outcomes)
+    return PublishOut(review_url=result.review_url, outcomes=outcomes, stopped=result.stopped)
 
 
 def unit_out(view: UnitView, open_threads: int, modules: ModulePaths) -> UnitOut:

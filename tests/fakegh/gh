@@ -23,6 +23,7 @@ MERGE_SETTINGS = {
     "viewerDefaultMergeMethod": "MERGE",
     "deleteBranchOnMerge": False,
 }
+SECONDARY_RATE_LIMIT = "You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later."
 MERGE_STATUS = {"mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": None, "statusCheckRollup": {"state": "SUCCESS"}}
 
 
@@ -35,6 +36,30 @@ def fail(message):
     sys.exit(1)
 
 
+def headers(status, extra):
+    lines = [f"HTTP/2.0 {status}\n", "Content-Type: application/json; charset=utf-8\r\n"]
+    lines += [f"{name}: {value}\r\n" for name, value in extra.items()]
+    return "".join([*lines, "\r\n"])
+
+
+def check_rate_limit(args, state):
+    limit = state.get("rate_limit")
+    if limit is None or option(args, "--method") not in ("POST", "PATCH"):
+        return
+    if limit.get("allow", 0) > 0:
+        limit["allow"] -= 1
+        return
+    if limit.get("refuse", 0) <= 0:
+        return
+    limit["refuse"] -= 1
+    state.setdefault("refused_writes", []).append(option(args, "--method"))
+    STATE.write_text(json.dumps(state))
+    body = json.dumps({"message": SECONDARY_RATE_LIMIT, "documentation_url": "https://docs.github.com"})
+    if "--include" in args:
+        sys.stdout.write(headers("403 Forbidden", limit.get("headers", {})) + body)
+    fail(f"gh: {SECONDARY_RATE_LIMIT} (HTTP 403)")
+
+
 def new_comment(state, payload):
     state["next_id"] += 1
     comment_id = state["next_id"]
@@ -43,11 +68,14 @@ def new_comment(state, payload):
 
 def api(args, state, payload):
     endpoint = next(arg for arg in args[1:] if arg.startswith("repos/"))
+    check_rate_limit(args, state)
     if any(fragment in endpoint for fragment in state.get("fail_on", [])):
         fail("HTTP 422: Unprocessable Entity")
     if FILES.match(endpoint):
         return [state["files"]]
     if REVIEWS.match(endpoint):
+        if any(item["body"] in state.get("refused_comments", []) for item in payload.get("comments", [])):
+            fail("Unprocessable Entity: pull_request_review_thread.line must be part of the diff (HTTP 422)")
         state["next_id"] += 1
         review_id = state["next_id"]
         state["review_comments"][str(review_id)] = [new_comment(state, item) for item in payload.get("comments", [])]
@@ -193,6 +221,8 @@ def main():
         return
     result = pull_requests(args, state) if args[0] == "pr" else api(args, state, payload)
     STATE.write_text(json.dumps(state))
+    if "--include" in args:
+        sys.stdout.write(headers("200 OK", {}))
     print(json.dumps(result))
 
 

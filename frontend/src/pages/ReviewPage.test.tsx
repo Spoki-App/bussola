@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceFile } from '../api/navigation'
-import type { AiChatMessage, MergeOptions, ReviewDetail, SyncResult, Unit, UnitDiff } from '../api/types'
+import type { AiChatMessage, MergeOptions, PublishOutcome, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDiff } from '../api/types'
 import type { PendingLink } from '../review/linkFocus'
 import { bringNear, installIntersectionObserver } from '../test/intersectionObserver'
 import { ReviewPage, type ReviewExtensions } from './ReviewPage'
@@ -345,10 +345,12 @@ describe('ReviewPage submit review', () => {
 
   const STEPS = ['/api/reviews/3/forge/review', '/api/reviews/3/sync', '/api/reviews/3/sessions']
 
-  function stubSubmit({ submit = true, sync = true, finish = true, syncBody = synced, syncGate = Promise.resolve() } = {}) {
+  const submittedReview: ReviewSubmitResult = { event: 'COMMENT', published: { review_url: null, outcomes: [], stopped: null }, unsent_comments: 0 }
+
+  function stubSubmit({ submit = true, sync = true, finish = true, submitBody = submittedReview, syncBody = synced, syncGate = Promise.resolve() } = {}) {
     const posts: string[] = []
     const answers: Record<string, [boolean, unknown, string]> = {
-      [STEPS[0]]: [submit, { event: 'COMMENT', published: { review_url: null, outcomes: [] }, unsent_comments: 0 }, 'GitHub refused the review'],
+      [STEPS[0]]: [submit, submitBody, 'GitHub refused the review'],
       [STEPS[1]]: [sync, syncBody, 'Could not reach GitHub'],
       [STEPS[2]]: [finish, {}, 'Database is locked'],
     }
@@ -386,6 +388,21 @@ describe('ReviewPage submit review', () => {
 
     expect(await screen.findByText('Synced and marked as reviewed.', { exact: false })).toBeInTheDocument()
     expect(posts).toEqual(STEPS)
+  })
+
+  it('keeps the dialog and the summary, and neither syncs nor marks as reviewed, when GitHub stops the review part way', async () => {
+    const sent: PublishOutcome = { comment_ids: ['c'], status: 'published', detail: 'Review comment', url: null }
+    const partial: ReviewSubmitResult = { ...submittedReview, published: { review_url: 'https://github.com/acme/widgets/pull/7#r1', outcomes: [sent, sent], stopped: 'GitHub is limiting how fast comments can be created. Try again in about 2 minutes.' }, unsent_comments: 3 }
+    const posts = stubSubmit({ submitBody: partial })
+
+    await submitReview()
+
+    const dialog = await screen.findByRole('dialog', { name: 'Finish your review' })
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'Sent 2 comments to GitHub. 3 comments not sent yet and kept for later: GitHub is limiting how fast comments can be created. Try again in about 2 minutes. Submit the review again to send them and finish the review.',
+    )
+    expect(within(dialog).getByLabelText('Review summary (Markdown)')).toHaveValue('Looks good')
+    expect(posts).toEqual(STEPS.slice(0, 1))
   })
 
   it('does not mark as reviewed when the sync fails', async () => {

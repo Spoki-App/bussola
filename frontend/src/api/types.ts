@@ -288,6 +288,7 @@ export interface ConversationSync {
 export interface PublishResult {
   review_url: string | null
   outcomes: PublishOutcome[]
+  stopped: string | null
 }
 
 export interface DirectoryEntry {

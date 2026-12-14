@@ -122,6 +122,10 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
     const toStep = (step: SubmitStep) => { setSubmitted((current) => current && { ...current, step }) }
     setSynced(null)
     setMessage(null)
+    if (result.published.stopped) {
+      setSubmitted({ result, step: 'stopped' })
+      return
+    }
     setSubmitted({ result, step: 'syncing' })
     void sync.mutateAsync(undefined).then(
       (syncResult) => {
