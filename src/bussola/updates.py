@@ -3,7 +3,6 @@ import http.client
 import json
 import os
 import re
-import sys
 import tempfile
 import threading
 import time
@@ -18,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from bussola.ai.base import AiError
 from bussola.ai.config import load_user_config
-from bussola.config import APP_NAME, AppSettings
+from bussola.config import APP_NAME
 
 PYPI_URL = f"https://pypi.org/pypi/{APP_NAME}/json"
 RELEASE_URL = "https://github.com/Spoki-App/bussola/releases/tag/v{version}"
@@ -30,11 +29,6 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 CHECK_INTERVAL_SECONDS = 24 * 60 * 60
 RETRY_INTERVAL_SECONDS = 60 * 60
 WAKE_INTERVAL_SECONDS = 60 * 60
-UV_RECEIPT = "uv-receipt.toml"
-PIPX_METADATA = "pipx_metadata.json"
-UV_COMMAND = f"uv tool upgrade {APP_NAME}"
-PIPX_COMMAND = f"pipx upgrade {APP_NAME}"
-PIP_COMMAND = f"pip install --upgrade {APP_NAME}"
 PRE_RELEASE_PHASES = {"a": 0, "b": 1, "rc": 2}
 FINAL_PHASE = len(PRE_RELEASE_PHASES)
 DEV_ONLY_PHASE = -1
@@ -92,15 +86,6 @@ def installed_version() -> str | None:
         return metadata.version(APP_NAME)
     except metadata.PackageNotFoundError:
         return None
-
-
-def update_command(prefix: Path | None = None) -> str:
-    environment = prefix or Path(sys.prefix)
-    if (environment / UV_RECEIPT).is_file():
-        return UV_COMMAND
-    if (environment / PIPX_METADATA).is_file():
-        return PIPX_COMMAND
-    return PIP_COMMAND
 
 
 def update_check_enabled(config_file: Path | None) -> bool:
@@ -182,7 +167,7 @@ class UpdateChecker:
         current_version: str | None,
         *,
         enabled: bool,
-        command: str = UV_COMMAND,
+        command: str | None = None,
         fetch: Callable[[], str] = fetch_latest_version,
     ) -> None:
         self.cache_file = cache_file
@@ -194,10 +179,6 @@ class UpdateChecker:
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
         self._result = read_cache(cache_file) if self.enabled else None
-
-    @classmethod
-    def for_settings(cls, settings: AppSettings) -> "UpdateChecker":
-        return cls(settings.data_dir / CACHE_FILE, installed_version(), enabled=settings.update_check, command=update_command())
 
     def status(self) -> UpdateStatus:
         if not self.enabled:

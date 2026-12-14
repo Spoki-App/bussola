@@ -29,6 +29,17 @@ class RunningCalls:
                 if self._running.get(call_id) is cancellation:
                     del self._running[call_id]
 
+    def active(self) -> int:
+        with self._lock:
+            return len(self._running)
+
+    def cancel_all(self) -> None:
+        with self._lock:
+            running = list(self._running.values())
+            self._running.clear()
+        for cancellation in running:
+            cancellation.cancel()
+
     def cancel(self, call_id: str) -> bool:
         with self._lock:
             cancellation = self._running.pop(call_id, None)

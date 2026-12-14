@@ -3494,6 +3494,47 @@ button.danger {
   margin-left: 6px;
 }
 
-.update-notice > button.link {
+.update-notice p[role] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-notice button:not(.link) {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.update-notice-dismiss {
   margin-left: auto;
+}
+
+.update-notice-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.update-notice-output {
+  flex-basis: 100%;
+  max-height: 9em;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.update-notice-details {
+  flex-basis: 100%;
+}
+
+.update-notice-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
 }

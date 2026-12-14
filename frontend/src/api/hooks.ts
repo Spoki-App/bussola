@@ -15,6 +15,7 @@ import type {
   Unit,
   UnitDiff,
   UnitFilter,
+  UpdateJob,
   UpdateStatus,
 } from './types'
 
@@ -52,15 +53,25 @@ export function useMe() {
 }
 
 const UPDATE_POLL_MS = 60 * 60 * 1000
+export const UPDATE_PROGRESS_POLL_MS = 1000
+const updateKey = ['updates'] as const
 
 export function useUpdateStatus() {
   return useQuery({
-    queryKey: ['updates'],
+    queryKey: updateKey,
     queryFn: () => getJson<UpdateStatus>('/updates'),
     staleTime: UPDATE_POLL_MS,
-    refetchInterval: UPDATE_POLL_MS,
+    refetchInterval: (query) => (query.state.data?.job.state === 'running' ? UPDATE_PROGRESS_POLL_MS : UPDATE_POLL_MS),
     retry: false,
   })
+}
+
+export function useInstallUpdate() {
+  return useInvalidatingMutation([updateKey], () => postJson<UpdateJob>('/updates/install'))
+}
+
+export function useRestartBussola() {
+  return useMutation({ mutationFn: (force: boolean) => postJson<{ restarting: boolean }>('/updates/restart', { force }) })
 }
 
 export function useRepos() {

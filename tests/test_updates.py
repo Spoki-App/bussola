@@ -14,13 +14,11 @@ from bussola.ai.config import UserAiConfig, load_user_config, save_user_ai_confi
 from bussola.app import create_app
 from bussola.cli import app as cli_app
 from bussola.config import AppSettings
+from bussola.self_update import LOCK_FILE, UV_COMMAND, Installation, InstallMethod, Updater, Updates
 from bussola.updates import (
     CACHE_FILE,
     CHECK_INTERVAL_SECONDS,
-    PIP_COMMAND,
-    PIPX_COMMAND,
     RETRY_INTERVAL_SECONDS,
-    UV_COMMAND,
     UpdateChecker,
     UpdateCheckError,
     fetch_latest_version,
@@ -28,7 +26,6 @@ from bussola.updates import (
     parse_version,
     read_cache,
     update_check_enabled,
-    update_command,
 )
 from tests.gitrepo import GitFixture
 
@@ -51,6 +48,11 @@ class FakePyPI:
 
 def skip_serving(*_args: object) -> None:
     return None
+
+
+def services(cache: Path, running: UpdateChecker) -> Updates:
+    installation = Installation(InstallMethod.UV, UV_COMMAND)
+    return Updates(running, Updater(installation, running.current_version, cache.parent / LOCK_FILE))
 
 
 def checker(cache: Path, fetch: FakePyPI, current: str | None = "0.4.0", *, enabled: bool = True) -> UpdateChecker:
@@ -251,14 +253,6 @@ def test_saving_the_ai_settings_keeps_the_update_setting(tmp_path: Path) -> None
     assert load_user_config(config).ai.model == "claude-opus-5-5"
 
 
-@pytest.mark.parametrize(("marker", "command"), [("uv-receipt.toml", UV_COMMAND), ("pipx_metadata.json", PIPX_COMMAND), (None, PIP_COMMAND)])
-def test_the_update_command_follows_how_bussola_was_installed(tmp_path: Path, marker: str | None, command: str) -> None:
-    if marker:
-        (tmp_path / marker).write_text("")
-
-    assert update_command(tmp_path) == command
-
-
 class PyPIHandler(BaseHTTPRequestHandler):
     status_code = 200
     body = b""
@@ -332,7 +326,7 @@ def test_an_unreachable_pypi_is_a_failed_check(monkeypatch: pytest.MonkeyPatch) 
 def test_the_api_reports_the_update(tmp_path: Path) -> None:
     cache = tmp_path / CACHE_FILE
     checker(cache, FakePyPI("0.5.0")).check_if_due(NOW)
-    client = TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=checker(cache, FakePyPI())))
+    client = TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=services(cache, checker(cache, FakePyPI()))))
 
     body = client.get("/api/updates").json()
 
@@ -344,6 +338,11 @@ def test_the_api_reports_the_update(tmp_path: Path) -> None:
         "release_url": "https://github.com/Spoki-App/bussola/releases/tag/v0.5.0",
         "update_command": UV_COMMAND,
         "checked_at": "2027-01-15T08:00:00Z",
+        "install_method": "uv",
+        "can_install": False,
+        "install_note": None,
+        "can_restart": False,
+        "job": {"state": "idle", "output": "", "installed_version": None, "error": None, "started_at": None, "finished_at": None},
     }
 
 
@@ -366,7 +365,7 @@ def test_startup_does_not_wait_for_pypi_and_the_check_runs_in_the_background(tmp
         return "0.5.0"
 
     running = UpdateChecker(tmp_path / CACHE_FILE, "0.4.0", enabled=True, fetch=slow_pypi)
-    with TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=running)) as client:
+    with TestClient(create_app(AppSettings(data_dir=tmp_path / "data"), updates=services(tmp_path / CACHE_FILE, running))) as client:
         assert asked.wait(5)
         assert client.get("/api/updates").json()["update_available"] is False
         release.set()

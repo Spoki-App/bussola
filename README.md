@@ -130,7 +130,7 @@ Details: [Security](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md
 
 Used on real pull requests, but young: until 1.0, commands, options and the UI may change between minor versions. Your data is kept across upgrades, and the database migrates itself at startup. What changed: [CHANGELOG.md](https://github.com/Spoki-App/bussola/blob/main/CHANGELOG.md).
 
-bussola tells you when a new version is out, at the top of the page and when `bussola serve` starts, with the command to update (`uv tool upgrade bussola`, or `pipx upgrade bussola`). To turn the check off, see [Updates](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#updates).
+bussola tells you when a new version is out, at the top of the page and when `bussola serve` starts. **Update now** installs it the way you installed bussola (`uv tool upgrade bussola`, `pipx upgrade bussola` or pip in a virtual environment) and then restarts bussola on the same port, keeping your reviews, comments and the text you are writing; from a clone, or when it cannot update itself, it shows the command to run instead. Details and how to turn the check off: [Updates](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#updates).
 
 ## FAQ
 

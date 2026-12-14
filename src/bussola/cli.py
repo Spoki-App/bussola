@@ -1,4 +1,5 @@
 import os
+import sys
 import threading
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ import typer
 
 from bussola.access import TOKEN_ENV, allowed_hosts_for, is_local_host, new_token
 from bussola.ai.config import default_config_file
-from bussola.config import DEFAULT_HOST, DEFAULT_PORT, AppSettings, default_data_dir, load_repo_config
+from bussola.config import APP_NAME, DEFAULT_HOST, DEFAULT_PORT, AppSettings, default_data_dir, load_repo_config
 from bussola.errors import DomainError
 from bussola.git import GitError, GitRepo, InvalidRefError
 from bussola.handler import registration
@@ -63,7 +64,8 @@ def serve(
 ) -> None:
     """Start the review UI."""
     from bussola.app import create_app
-    from bussola.updates import UpdateChecker, update_check_enabled
+    from bussola.self_update import Updates
+    from bussola.updates import update_check_enabled
 
     host = host.removeprefix("[").removesuffix("]")
     if not is_local_host(host):
@@ -87,9 +89,24 @@ def serve(
     if not no_open:
         threading.Timer(BROWSER_OPEN_DELAY_SECONDS, open_url, args=[url]).start()
     typer.echo(f"bussola listening on {url}")
-    updates = UpdateChecker.for_settings(settings)
-    _echo_update_notice(updates)
-    run_published(create_app(settings, updates=updates), settings.data_dir, address)
+    updates = Updates.for_settings(settings)
+    _echo_update_notice(updates.checker)
+    run_published(create_app(settings, updates=updates), settings.data_dir, address, updates.restarter)
+    if updates.restarter.requested:
+        _restart(token, ["--host", host, "--port", str(port), *(["--repo", str(repo.resolve())] if repo else []), *([] if register else ["--no-register"])])
+
+
+def _restart(token: str, options: list[str]) -> None:
+    os.environ[TOKEN_ENV] = token
+    arguments = [sys.executable, "-m", APP_NAME, "serve", *options, "--no-open"]
+    typer.echo("Restarting bussola...")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        os.execv(sys.executable, arguments)
+    except OSError as error:
+        typer.echo(f"error: could not restart bussola ({error}). Start it again with `bussola serve`.", err=True)
+        raise typer.Exit(1) from error
 
 
 def _echo_update_notice(updates: "UpdateChecker") -> None:

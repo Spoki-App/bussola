@@ -250,7 +250,7 @@ def test_serve_registers_the_folder_unless_told_not_to(git_repo: GitFixture, dat
     git_repo.commit({"a.txt": "a\n"})
     published: list[server.ServerAddress] = []
 
-    def run(_application: FastAPI, _data_dir: Path, address: server.ServerAddress) -> None:
+    def run(_application: FastAPI, _data_dir: Path, address: server.ServerAddress, _restarter: object = None) -> None:
         published.append(address)
 
     monkeypatch.setenv("BUSSOLA_TOKEN", "fixed-token")
