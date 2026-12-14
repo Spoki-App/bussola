@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from bussola.api.state import AppState, app_state
 from bussola.errors import ConflictError
-from bussola.self_update import UpdateJob, UpdateState
+from bussola.self_update import NOT_SERVED, UpdateJob, UpdateState
 from bussola.updates import ReleaseNotes
 
 router = APIRouter(tags=["updates"])
@@ -97,6 +97,8 @@ def restart(body: RestartIn, request: Request) -> RestartOut:
     state = app_state(request)
     if state.updates.updater.job().state != UpdateState.SUCCEEDED:
         raise ConflictError("Install the update before restarting")
+    if not state.updates.restarter.available:
+        raise ConflictError(NOT_SERVED)
     _stop_running_work(state, force=body.force)
     state.updates.restarter.request()
     return RestartOut(restarting=True)
