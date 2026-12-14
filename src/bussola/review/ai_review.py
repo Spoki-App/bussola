@@ -31,13 +31,12 @@ from bussola.review.descriptions import (
     marked,
     old_key_of,
     stored_descriptions,
-    unit_definitions,
     unit_prompt,
     unrated,
 )
 from bussola.review.keys import key_of
 from bussola.review.review_rules import MAX_RULES_CHARACTERS, RuleFile, review_rules
-from bussola.review.review_tools import SIDES, ReviewTools, label_of, unit_label
+from bussola.review.review_tools import SIDES, ReviewTools, label_of, unit_label, units_list
 from bussola.review.rows import Side, is_binary, side_lines
 from bussola.review.thread_types import ThreadScope
 from bussola.review.threads import MAX_BODY_LENGTH, NewThread, ThreadView, create_thread, thread_views
@@ -50,11 +49,7 @@ MAX_FINDING_CHARACTERS = MAX_BODY_LENGTH - 1_000
 CLIPPED_COMMENT = "\n\n[The rest of this comment was too long to keep.]"
 MAX_TITLE_CHARACTERS = 120
 MAX_PROMPT_CODE_CHARACTERS = 1_500_000
-MAX_DEFINITION_UNITS = 15
-DEFINITIONS_ONLY = (
-    "The pull request is too large to show the code of every unit, so each unit to review shows only its definitions. "
-    "Open each one with unit_diff, by the name on its `Open with unit_diff` line, to see its change with line numbers before you review it."
-)
+LARGE_GROUP_CODE_CHARACTERS = 400_000
 
 type RaisedKey = tuple[str, str | None, str | None, str | None, int | None, str]
 
@@ -135,6 +130,10 @@ REVIEW_TOOLS = (
     "find_usages work like Cmd+click on a name, read_file shows any lines, search finds an exact text and unit_diff shows another changed unit. "
     "Use them when a problem may depend on code you cannot see, such as the callers of a function whose signature, return value or "
     "behaviour changed, or the definition of something a changed line relies on. Do not use them for what you can already see.\n\n"
+)
+UNITS_LIST = (
+    "The pull request is reviewed in parts. Every unit it changes, by file, with the names of its changed units after the path; "
+    "open any of them with unit_diff as path::name, such as app/billing.py::total:"
 )
 RATINGS = "ratings: one entry for every unit to review, in any order, rating the impact of its change. unit: the id from its Unit line, such as unit-3.\n\n"
 SUMMARY_LINKS = (
@@ -277,20 +276,22 @@ def _run(job: AiReviewJob, record: "_RunRecord") -> AiReviewOutcome:
     snapshots, pending = reviewable_units(context, job.tools.snapshots)
     pending = snapshots if job.again else pending
     impacts = _impacts(context, snapshots)
-    costs = {unit.id: len(unit_prompt(unit, numbered=True, clip=job.limit is not None)) for unit in pending}
+    clip = job.limit is not None
+    costs = {unit.id: len(unit_prompt(unit, numbered=True, clip=clip)) for unit in pending}
     rules, rules_error = _rules(job) if pending else ((), None)
     record.followed(rules, rules_error)
     rule_lines = [line for rule in rules if rule.text for line in marked("rules", f"From {rule.path}:\n{rule.text}", clip=False)]
     code_limit = None if job.limit is None else job.limit - sum(len(rule.text) for rule in rules)
-    definitions_only = job.limit is None and sum(costs.values()) > MAX_PROMPT_CODE_CHARACTERS
-    limit = GroupLimit(MAX_PROMPT_CODE_CHARACTERS, MAX_DEFINITION_UNITS) if definitions_only else GroupLimit(code_limit)
-    groups = review_groups(snapshots, pending, impacts, costs, limit)
+    if job.limit is None and sum(costs.values()) > MAX_PROMPT_CODE_CHARACTERS:
+        clip, code_limit = True, LARGE_GROUP_CODE_CHARACTERS
+        costs = {unit.id: len(unit_prompt(unit, numbered=True)) for unit in pending}
+    groups = review_groups(snapshots, pending, impacts, costs, code_limit)
     done = [0, *accumulate(len(group) for group in groups)]
     progress = _ReviewProgress(job.report, len(pending))
     progress.reviewed(0)
     if groups:
         job.tools.prepare()
-    reviewer = _GroupReviewer(job, snapshots, ai_reviewer(context, job.runner.provider), progress, record, impacts, definitions_only, rule_lines)
+    reviewer = _GroupReviewer(job, snapshots, ai_reviewer(context, job.runner.provider), progress, record, impacts, clip, len(groups) > 1, rule_lines)
     context.store.commit()
     outcome: BatchResult[int, tuple[int, int]] = run_batch(
         range(len(groups)), lambda index: reviewer.review(groups[index]), cancellation, lambda batch: progress.reviewed(done[batch.done])
@@ -320,21 +321,12 @@ def unreviewed(snapshots: list[UnitSnapshot], reviewed: Iterable[AiReviewedUnit]
     return [snapshot for snapshot in snapshots if not {(key_of(snapshot), change_hash(snapshot)), (old_key_of(snapshot), change_hash(snapshot))} & done]
 
 
-@dataclass(frozen=True)
-class GroupLimit:
-    characters: int | None
-    units: int | None = None
-
-    def exceeded(self, group: list[UnitSnapshot], size: int) -> bool:
-        return (self.characters is not None and size > self.characters) or (self.units is not None and len(group) >= self.units)
-
-
 def review_groups(
     snapshots: list[UnitSnapshot],
     pending: list[UnitSnapshot],
     impacts: dict[int, Impact],
     costs: dict[int, int],
-    limit: GroupLimit,
+    limit: int | None,
 ) -> list[list[UnitSnapshot]]:
     order = {snapshot.id: index for index, snapshot in enumerate(snapshots)}
 
@@ -347,7 +339,7 @@ def review_groups(
     groups: list[list[UnitSnapshot]] = []
     size = 0
     for unit in (unit for units in files.values() for unit in units):
-        if not groups or (groups[-1] and limit.exceeded(groups[-1], size + costs[unit.id])):
+        if not groups or (limit is not None and groups[-1] and size + costs[unit.id] > limit):
             groups.append([])
             size = 0
         groups[-1].append(unit)
@@ -431,19 +423,20 @@ class _GroupReviewer:
     progress: _ReviewProgress
     record: _RunRecord
     impacts: dict[int, Impact]
-    definitions_only: bool
+    clip_code: bool
+    listed: bool
     rules: list[str]
 
     def review(self, group: list[UnitSnapshot]) -> tuple[int, int]:
         context, revision = self.job.context, self.job.revision
-        toolbox = self.job.tools.toolbox(self.progress.looked_up, len(group) if self.definitions_only else 0)
+        toolbox = self.job.tools.toolbox(self.progress.looked_up)
         try:
             views = [view for view in thread_views(context, revision) if any(comment.deleted_at is None for comment in view.comments)]
             prompt = self._prompt(group, views)
             content_hash = hashlib.sha256(f"{prompt.text}\0{toolbox.fingerprint()}".encode()).hexdigest()
             answer = self.job.runner.with_tools(toolbox).run(REVIEW_PULL_REQUEST, prompt, self.job.cancellation, content_hash)
             with context.store.session.begin_nested():
-                created, reviewed = self._save(group, answer.findings, views, self._opened(toolbox))
+                created, reviewed = self._save(group, answer.findings, views)
                 rated = self._rate(group, answer.ratings)
         except AiCancelledError:
             raise
@@ -457,11 +450,6 @@ class _GroupReviewer:
         context.store.commit()
         return len(created), reviewed
 
-    def _opened(self, toolbox: Toolbox) -> set[str] | None:
-        if not self.definitions_only:
-            return None
-        return {str(call.arguments.get("unit")) for call in toolbox.log if call.name == "unit_diff" and not call.error}
-
     def _prompt(self, group: list[UnitSnapshot], views: list[ThreadView]) -> SharedPrompt:
         revision, clip = self.job.revision, self.job.limit is not None
         pull_request = pull_request_text(self.job.context)
@@ -470,23 +458,17 @@ class _GroupReviewer:
             lines += ["The pull request:", *marked("description", pull_request, clip=clip), ""]
         if self.rules:
             lines += ["The repository's review rules:", *self.rules, ""]
+        if self.listed:
+            lines += [UNITS_LIST, *marked("units", units_list(self.snapshots), clip=clip), ""]
         shared = "\n".join(lines) + "\n"
-        rest: list[str] = []
-        focus = {snapshot.id for snapshot in group}
-        others = [unit_label(snapshot) for snapshot in self.snapshots if snapshot.id not in focus]
-        if others:
-            rest += ["The other units this pull request changes, which you can open with unit_diff:", *marked("units", "\n".join(others), clip=clip), ""]
-        rest += ["The units to review:", *([DEFINITIONS_ONLY] if self.definitions_only else []), ""]
-        rest += [f"Unit: {RATING_ID.format(number)}\n{self._unit_text(snapshot, clip)}" for number, snapshot in enumerate(group, start=1)]
+        rest = ["The units to review in this part:" if self.listed else "The units to review:", ""]
+        rest += [
+            f"Unit: {RATING_ID.format(number)}\n{unit_prompt(snapshot, numbered=True, clip=self.clip_code)}" for number, snapshot in enumerate(group, start=1)
+        ]
         comments = [_thread_summary(view) for view in views]
         if comments:
             rest += ["Comments reviewers already made on this pull request:", *marked("comments", "\n\n".join(comments), clip=clip), ""]
         return SharedPrompt(shared, "\n".join(rest))
-
-    def _unit_text(self, snapshot: UnitSnapshot, clip: bool) -> str:
-        if self.definitions_only:
-            return f"Open with unit_diff: {unit_label(snapshot)}\n{unit_definitions(snapshot)}"
-        return unit_prompt(snapshot, numbered=True, clip=clip)
 
     def _units(self, group: list[UnitSnapshot], rated: dict[int, Impact]) -> dict[str, Any]:
         return {"units": [{"label": unit_label(unit), "impact": rated.get(unit.id, self.impacts.get(unit.id))} for unit in group]}
@@ -505,9 +487,7 @@ class _GroupReviewer:
                 context.store.descriptions.save(description_row(context, snapshot, self.job.runner.provider, rating, None))
         return rated
 
-    def _save(
-        self, group: list[UnitSnapshot], findings: list[Finding], views: list[ThreadView], opened: set[str] | None
-    ) -> tuple[list[tuple[Thread, str, str]], int]:
+    def _save(self, group: list[UnitSnapshot], findings: list[Finding], views: list[ThreadView]) -> tuple[list[tuple[Thread, str, str]], int]:
         context, provider = self.job.context, self.job.runner.provider
         raised = {_raised_key(view) for view in views}
         ai_context = replace(context, reviewer=self.author)
@@ -522,8 +502,7 @@ class _GroupReviewer:
             raised.add(key)
             if request.snapshot is not None:
                 per_unit[request.snapshot.id] += 1
-        reviewed = [snapshot for snapshot in group if opened is None or unit_label(snapshot) in opened or per_unit[snapshot.id]]
-        for snapshot in reviewed:
+        for snapshot in group:
             context.store.ai_reviews.save_reviewed_unit(
                 AiReviewedUnit(
                     context.review.id,
@@ -536,7 +515,7 @@ class _GroupReviewer:
                     provider.model,
                 )
             )
-        return created, len(reviewed)
+        return created, len(group)
 
 
 def place_finding(finding: Finding, group: list[UnitSnapshot], snapshots: list[UnitSnapshot]) -> NewThread:
