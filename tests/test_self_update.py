@@ -307,6 +307,38 @@ def test_a_hanging_install_command_is_stopped() -> None:
     assert time.monotonic() - started < 5
 
 
+SPAWN_CHILD = (
+    "import subprocess, sys, time; "
+    "child = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(60)']); "
+    "print(child.pid, flush=True); time.sleep({parent_sleep})"
+)
+
+
+def is_running(pid: int) -> bool:
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return False
+    return state != "Z"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads the process state from /proc")
+@pytest.mark.parametrize("parent_sleep", [30, 0])
+def test_a_timeout_stops_every_process_the_install_command_started(parent_sleep: int) -> None:
+    lines: list[str] = []
+    started = time.monotonic()
+
+    with pytest.raises(UpdateCommandError, match="longer than"):
+        run_command([sys.executable, "-I", "-c", SPAWN_CHILD.format(parent_sleep=parent_sleep)], lines.append, timeout=1.0)
+
+    assert time.monotonic() - started < 8
+    child = int(lines[0])
+    deadline = time.monotonic() + 5
+    while is_running(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not is_running(child)
+
+
 def test_a_missing_install_command_is_reported(tmp_path: Path) -> None:
     with pytest.raises(UpdateCommandError, match="Could not run"):
         run_command([str(tmp_path / "missing-uv")], lambda _line: None)

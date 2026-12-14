@@ -3,9 +3,11 @@ import errno
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -28,6 +30,8 @@ PIP_COMMAND = f"pip install --upgrade {APP_NAME}"
 LOCK_FILE = "update.lock"
 INSTALL_TIMEOUT_SECONDS = 600.0
 VERSION_TIMEOUT_SECONDS = 30.0
+KILL_GRACE_SECONDS = 5.0
+OWN_PROCESS_GROUP = sys.platform != "win32"
 MAX_OUTPUT_CHARACTERS = 64_000
 RESTART_GRACE_SECONDS = 30.0
 FILE_SCHEME = "file"
@@ -160,6 +164,7 @@ type VersionReader = Callable[[], str | None]
 
 def run_command(argv: Sequence[str], on_output: Callable[[str], None], timeout: float = INSTALL_TIMEOUT_SECONDS) -> int:
     environment = {**os.environ, "NO_COLOR": "1", "PIP_NO_INPUT": "1"}
+    deadline = time.monotonic() + timeout
     try:
         process = subprocess.Popen(
             list(argv),
@@ -170,28 +175,40 @@ def run_command(argv: Sequence[str], on_output: Callable[[str], None], timeout: 
             encoding="utf-8",
             errors="replace",
             env=environment,
+            start_new_session=OWN_PROCESS_GROUP,
         )
     except OSError as error:
         raise UpdateCommandError(f"Could not run {argv[0]}: {error}") from error
-    timed_out = threading.Event()
-
-    def stop() -> None:
-        timed_out.set()
-        process.kill()
-
-    timer = threading.Timer(timeout, stop)
-    timer.daemon = True
-    timer.start()
+    reader = threading.Thread(target=_pump, args=(process, on_output), name="bussola-update-output", daemon=True)
+    reader.start()
     try:
-        if process.stdout is not None:
-            for line in process.stdout:
-                on_output(line)
-        code = process.wait()
-    finally:
-        timer.cancel()
-    if timed_out.is_set():
+        code = process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        reader.join(max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        code = None
+    if code is None or reader.is_alive():
+        _kill_group(process)
+        reader.join(KILL_GRACE_SECONDS)
         raise UpdateCommandError(f"The update took longer than {int(timeout)} seconds and was stopped")
     return code
+
+
+def _pump(process: subprocess.Popen[str], on_output: Callable[[str], None]) -> None:
+    if process.stdout is None:
+        return
+    with contextlib.suppress(OSError, ValueError):
+        for line in process.stdout:
+            on_output(line)
+
+
+def _kill_group(process: subprocess.Popen[str]) -> None:
+    with contextlib.suppress(OSError):
+        if OWN_PROCESS_GROUP:
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(KILL_GRACE_SECONDS)
 
 
 def version_reader(executable: str) -> VersionReader:
