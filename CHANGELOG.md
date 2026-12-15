@@ -10,6 +10,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- A `bussola://` link opened while the app installed in Chrome has a window open brings that window to the front and opens the pull request in a new tab of it. It used to open another window, which showed the tabs of the first one again.
 - Leaving a review stops its loads still running, so the next review does not wait behind them, and stops checking whether the code navigation index is ready.
 - **Moves** between units are worked out once per revision instead of on every opening of the review, which took seconds on a large pull request.
 - Images of GitHub comments are kept in memory up to 32 MB in all, instead of up to 64 images of up to 25 MB each.

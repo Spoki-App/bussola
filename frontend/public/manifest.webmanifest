@@ -5,6 +5,7 @@
   "start_url": "/",
   "display": "standalone",
   "display_override": ["tabbed"],
+  "launch_handler": { "client_mode": "focus-existing" },
   "tab_strip": {
     "new_tab_button": { "url": "/" }
   },

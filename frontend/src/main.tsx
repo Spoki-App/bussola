@@ -6,6 +6,7 @@ import '@fontsource-variable/instrument-sans/wdth.css'
 
 import App from './App'
 import './index.css'
+import { followLaunches } from './launch'
 import { applyCodeFont, loadCodeFont } from './settings/codeFont'
 import { syncDiffWrap } from './settings/diffWrap'
 import { syncTheme } from './settings/theme'
@@ -13,6 +14,7 @@ import { syncTheme } from './settings/theme'
 applyCodeFont(loadCodeFont())
 syncDiffWrap()
 syncTheme()
+followLaunches()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register('/sw.js').catch(() => undefined)
