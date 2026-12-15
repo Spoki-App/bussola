@@ -1456,11 +1456,6 @@ button.side-panel-expand:hover:not(:disabled) {
   font-size: var(--code-size);
 }
 
-.units.fixed-width:has(.unit-body .diff-split) {
-  --unit-sides: 2;
-  --unit-gutters: 1;
-}
-
 .unit-tools {
   position: sticky;
   bottom: 0;

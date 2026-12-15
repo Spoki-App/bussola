@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { SourceFile } from '../api/navigation'
 import type { AiChatMessage, MergeOptions, PublishOutcome, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDiff } from '../api/types'
 import type { PendingLink } from '../review/linkFocus'
+import { setDiffLayout } from '../hooks/useDiffLayout'
+import { DEFAULT_DIFF_LAYOUT } from '../settings/diffLayout'
 import { bringNear, installIntersectionObserver } from '../test/intersectionObserver'
 import { ReviewPage, type ReviewExtensions } from './ReviewPage'
 
@@ -597,6 +599,78 @@ describe('ReviewPage code navigation', () => {
     expect(await within(modal).findByRole('region', { name: 'Source of app.py' })).toHaveTextContent('def total(items):')
     expect(screen.getByRole('tab', { name: 'To review' })).toHaveAttribute('aria-selected', 'true')
     expect(search).toHaveValue('nothing matches')
+  })
+})
+
+describe('ReviewPage column of units', () => {
+  const unit = (id: number, changeType: Unit['change_type']): Unit => ({
+    id,
+    revision_id: 2,
+    path: 'app.py',
+    old_path: null,
+    module: 'app',
+    kind: 'function',
+    qualified_name: `unit_${String(id)}`,
+    state: 'new',
+    change_type: changeType,
+    base_changed: false,
+    approval_id: null,
+    row_approvable: true,
+    rows_total: 1,
+    rows_approved: 0,
+    binary: false,
+    image: false,
+    todo: true,
+    action: 'approve',
+    open_threads: 0,
+    head_start: 1,
+    head_end: 2,
+  })
+
+  function serveUnits(units: Unit[]) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/reviews/3') {
+          return Promise.resolve(Response.json(reviewWithTitle('feat: totals')))
+        }
+        if (url.startsWith('/api/reviews/3/units?')) {
+          return Promise.resolve(Response.json(units))
+        }
+        return Promise.resolve(Response.json({ detail: 'not served' }, { status: 404 }))
+      }),
+    )
+  }
+
+  async function columnSides(): Promise<string> {
+    await screen.findByText('unit_1')
+    const column = document.querySelector<HTMLElement>('main.units')
+    return column?.style.getPropertyValue('--unit-sides') ?? ''
+  }
+
+  afterEach(() => {
+    act(() => { setDiffLayout(DEFAULT_DIFF_LAYOUT) })
+    vi.unstubAllGlobals()
+  })
+
+  it('takes its width from the units and the diff layout, before any diff is loaded', async () => {
+    act(() => { setDiffLayout({ layout: 'split', threshold: DEFAULT_DIFF_LAYOUT.threshold }) })
+    serveUnits([unit(1, 'added')])
+    renderPage()
+
+    expect(await columnSides()).toBe('2')
+    expect(document.querySelector('.diff-split')).toBeNull()
+
+    act(() => { setDiffLayout({ layout: 'unified', threshold: DEFAULT_DIFF_LAYOUT.threshold }) })
+    expect(await columnSides()).toBe('1')
+  })
+
+  it('keeps one side in the automatic layout when no unit changes lines in place', async () => {
+    act(() => { setDiffLayout({ layout: 'auto', threshold: 600 }) })
+    serveUnits([unit(1, 'added'), unit(2, 'removed')])
+    renderPage()
+
+    expect(await columnSides()).toBe('1')
   })
 })
 
