@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-import { readStoredJson, writeStored } from '../settings/storage'
-import { EMPTY_TABS, lastClosed, parseTabList, withLabel, withTab, withoutTab, type ReviewTab, type TabList } from './tabList'
+import { EMPTY_TABS, lastClosed, withLabel, withTab, withoutTab, type ReviewTab, type TabList } from './tabList'
+import { loadWindowTabs, saveWindowTabs } from './windowTabs'
 
-export const TABS_KEY = 'bussola.reviewTabs'
+export { TABS_KEY } from './windowTabs'
 
 export interface ScrollAnchor {
   unitId: number
@@ -28,7 +28,7 @@ export interface TabStore {
   remember: (reviewId: number, view: Partial<TabView>) => void
 }
 
-export function createTabStore(load: () => TabList = () => parseTabList(readStoredJson(TABS_KEY)), save: (list: TabList) => void = (list) => { writeStored(TABS_KEY, JSON.stringify(list)) }): TabStore {
+export function createTabStore(load: () => TabList = loadWindowTabs, save: (list: TabList) => void = saveWindowTabs): TabStore {
   let list: TabList | null = null
   const views = new Map<number, TabView>()
   const listeners = new Set<() => void>()
