@@ -6,7 +6,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- **Tabs** for reviews, to keep several pull requests open in the installed app or in a browser tab. Every review you open gets a tab in the top bar, with close, a middle click to close, **Reopen closed tab** and the shortcuts `[` and `]`, and the list survives a reload. A tab you come back to opens on the same unit at the same scroll position. Only the tab on screen keeps its review in memory and the two most recently used ones keep their data, so ten large pull requests in tabs use about half the memory that moving between them used before. On ChromeOS the installed app uses the window's own tab strip instead, opening reviews from the home page in new tabs.
+- **Tabs** for reviews, to keep several pull requests open in the installed app or in a browser tab. Every review you open gets a tab in the top bar, which now stays at the top of the window while the page scrolls, with close, a middle click to close, **Reopen closed tab** and the shortcuts `[` and `]`, and the list survives a reload. A tab you come back to opens on the same unit at the same scroll position. Only the tab on screen keeps its review in memory and the two most recently used ones keep their data, so ten large pull requests in tabs use about half the memory that moving between them used before. On ChromeOS the installed app uses the window's own tab strip instead, opening reviews from the home page in new tabs.
 
 ### Fixed
 

@@ -93,11 +93,12 @@ test('dragging to the bottom edge scrolls and keeps extending the selection', as
   const card = await openReview(page, 'scroll')
   await gutter(card, 3).scrollIntoViewIfNeeded()
   const from = await center(gutter(card, 3))
+  const start = await page.evaluate(() => window.scrollY)
 
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(from.x, 498, { steps: 5 })
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(start + 300)
   await page.mouse.up()
 
   const approve = card.getByRole('button', { name: /^Approve selection \(\d+\)$/ })
