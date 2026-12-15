@@ -53,6 +53,8 @@ import { buildUnitTree, unitsInOrder } from '../review/unitTree'
 import { filterGroups, matchesUnitQuery } from '../review/unitSearch'
 import { readStored, writeStored } from '../settings/storage'
 import { unitColumns, useUnitWidth } from '../settings/unitWidth'
+import { mayModifyLines } from '../settings/diffLayout'
+import { useViewType } from '../hooks/useDiffLayout'
 import { FILTER_LABELS, STATE_LABELS, STATE_ORDER, clampIndex, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, shortSha } from '../review/logic'
 import { plural } from '../review/text'
 import { Segmented } from '../components/Segmented'
@@ -226,6 +228,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
   const units = useUnits(reviewId, revisionId, filter)
   const lineLength = useLineLength(reviewId, revisionId)
   const columns = unitColumns(useUnitWidth(), lineLength.data)
+  const splitColumn = useViewType(mayModifyLines(units.data ?? [])) === 'split'
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [impactFilter, setImpactFilter] = useState<ImpactFilter>('all')
@@ -478,7 +481,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
                   </>
                 )}
               </aside>
-              <main className={columns === undefined ? 'units' : 'units fixed-width'} style={{ '--unit-columns': columns } as CSSProperties}>
+              <main className={columns === undefined ? 'units' : 'units fixed-width'} style={{ '--unit-columns': columns, '--unit-sides': splitColumn ? 2 : 1, '--unit-gutters': splitColumn ? 1 : 2 } as CSSProperties}>
                 {units.error && <ErrorNote message={describeError(units.error)} />}
                 {units.data && unitList.length === 0 && <p className="muted">{emptyMessage(filter, deferredQuery, impactFilter, units.data.length)}</p>}
                 {groups.map((group) => (

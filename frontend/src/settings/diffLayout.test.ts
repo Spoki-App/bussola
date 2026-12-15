@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { DiffRow } from '../api/types'
-import { DEFAULT_DIFF_LAYOUT, hasModification, loadDiffLayout, resolveViewType, saveDiffLayout } from './diffLayout'
+import { DEFAULT_DIFF_LAYOUT, hasModification, loadDiffLayout, mayModifyLines, resolveViewType, saveDiffLayout } from './diffLayout'
 
 function row(change: DiffRow['change']): DiffRow {
   return { change, old_index: 0, new_index: 0, old_line: 1, new_line: 1, text: '', row_hash: null, approved: false, selection_id: null, placeholder: false }
@@ -20,6 +20,15 @@ describe('hasModification', () => {
     expect(hasModification(deleted)).toBe(false)
     expect(hasModification(apart)).toBe(false)
     expect(hasModification([])).toBe(false)
+  })
+})
+
+describe('mayModifyLines', () => {
+  it('needs a changed unit that is not binary', () => {
+    expect(mayModifyLines([{ change_type: 'added', binary: false }, { change_type: 'modified', binary: false }])).toBe(true)
+    expect(mayModifyLines([{ change_type: 'added', binary: false }, { change_type: 'removed', binary: false }])).toBe(false)
+    expect(mayModifyLines([{ change_type: 'modified', binary: true }])).toBe(false)
+    expect(mayModifyLines([])).toBe(false)
   })
 })
 

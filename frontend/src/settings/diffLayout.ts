@@ -1,6 +1,6 @@
 import type { ViewType } from 'react-diff-view'
 
-import type { DiffRow } from '../api/types'
+import type { DiffRow, Unit } from '../api/types'
 import { readStored, writeStored } from './storage'
 
 export type DiffLayout = 'auto' | 'split' | 'unified'
@@ -70,4 +70,8 @@ export function resolveViewType(layout: DiffLayout, modified: boolean, isWide: (
     return layout
   }
   return modified && isWide() ? 'split' : 'unified'
+}
+
+export function mayModifyLines(units: readonly Pick<Unit, 'change_type' | 'binary'>[]): boolean {
+  return units.some((unit) => unit.change_type === 'modified' && !unit.binary)
 }

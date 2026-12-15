@@ -4,6 +4,10 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- The column of units keeps its width while you scroll. With a unit width other than **Full** it grew to twice its width and back whenever a unit shown split came near the screen or went away, since only units near the screen load their diff. Its width now follows the diff layout and whether the review has modified units ([#208](https://github.com/Spoki-App/bussola/issues/208)).
+
 ## [0.6.0] - 2026-12-15
 
 ### Added
