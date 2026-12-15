@@ -1,4 +1,4 @@
-from sqlalchemy import delete, func, select
+from sqlalchemy import Select, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, defer
 
@@ -20,11 +20,16 @@ from bussola.storage.models import (
     ThreadAnchor,
     UnitDescription,
     UnitSnapshot,
+    utcnow,
 )
 from bussola.units.model import UnitKind
 
 SNAPSHOT_TEXT_COLUMNS = (UnitSnapshot.base_text, UnitSnapshot.head_text, UnitSnapshot.base_lines, UnitSnapshot.head_lines)
 CHANGE_KEY = ("review_id", "path", "kind", "qualified_name", "change_hash")
+
+
+def _review_query(repo_id: int, head_ref: str, base_ref: str) -> Select[Review]:
+    return select(Review).where(Review.repo_id == repo_id, Review.head_ref == head_ref, Review.base_ref == base_ref)
 
 
 class _SqlRepository:
@@ -60,11 +65,15 @@ class SqlReviewRepository(_SqlRepository):
         return self._session.get(Review, review_id)
 
     def find_review(self, repo_id: int, head_ref: str, base_ref: str) -> Review | None:
-        query = select(Review).where(Review.repo_id == repo_id, Review.head_ref == head_ref, Review.base_ref == base_ref)
-        return self._session.scalar(query)
+        return self._session.scalar(_review_query(repo_id, head_ref, base_ref))
 
     def find_or_add_review(self, repo_id: int, head_ref: str, base_ref: str) -> Review:
-        return self.find_review(repo_id, head_ref, base_ref) or self.add_review(Review(repo_id=repo_id, head_ref=head_ref, base_ref=base_ref))
+        existing = self.find_review(repo_id, head_ref, base_ref)
+        if existing is not None:
+            return existing
+        values = {"repo_id": repo_id, "head_ref": head_ref, "base_ref": base_ref, "created_at": utcnow()}
+        self._session.execute(insert(Review).values(**values).on_conflict_do_nothing(index_elements=[Review.repo_id, Review.head_ref, Review.base_ref]))
+        return self._session.scalars(_review_query(repo_id, head_ref, base_ref)).one()
 
     def add_review(self, review: Review) -> Review:
         return self._add(review)
