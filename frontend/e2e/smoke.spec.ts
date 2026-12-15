@@ -158,19 +158,21 @@ test('the header of an open unit stays below the file header while its diff scro
 })
 
 test('the top bar and its tabs stay in view, with the file headers below it, while the units scroll', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 400 })
+  await page.setViewportSize({ width: 1000, height: 260 })
   await page.goto(`/?token=${E2E_TOKEN}`)
   await demoReviewLink(page).click()
   const card = page.locator('article.unit-card', { hasText: 'total' })
   await card.getByRole('button', { name: 'Expand unit' }).click()
+  await expect(card.getByTestId('thread')).toBeVisible()
   const tabs = page.getByRole('navigation', { name: 'Open reviews' })
   await expect(tabs.getByRole('link')).toHaveCount(1)
 
-  await card.evaluate((element) => { window.scrollBy(0, element.getBoundingClientRect().top) })
+  await card.evaluate((element) => { window.scrollBy(0, element.getBoundingClientRect().top - 20) })
 
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
   const topbarBox = await page.locator('.topbar').boundingBox()
   const fileHeaderBox = await page.locator('.file-header').first().boundingBox()
+  const cardBox = await card.boundingBox()
+  expect(cardBox && fileHeaderBox && cardBox.y < fileHeaderBox.y + fileHeaderBox.height).toBe(true)
   expect(topbarBox?.y).toBe(0)
   await expect(tabs).toBeInViewport()
   expect(fileHeaderBox?.y).toBeCloseTo(topbarBox?.height ?? 0, 0)
