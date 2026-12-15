@@ -22,6 +22,7 @@ from bussola.review.anchoring import selected_lines
 from bussola.review.context import ReviewContext
 from bussola.review.descriptions import (
     IMPACT_PROMPT,
+    PART_CODE_CHARACTERS,
     RATING_ID,
     UNIT_KINDS,
     Impact,
@@ -48,7 +49,6 @@ UNRATED_ORDER = IMPACT_ORDER[Impact.MEDIUM]
 MAX_FINDING_CHARACTERS = MAX_BODY_LENGTH - 1_000
 CLIPPED_COMMENT = "\n\n[The rest of this comment was too long to keep.]"
 MAX_TITLE_CHARACTERS = 120
-PART_CODE_CHARACTERS = 400_000
 
 type RaisedKey = tuple[str, str | None, str | None, str | None, int | None, str]
 

@@ -422,6 +422,22 @@ def test_with_a_limit_a_large_pull_request_is_rated_in_a_few_calls(billing: GitF
     assert "Unit: unit-1\nPath: app.py" in second.prompt
 
 
+def test_without_a_limit_a_pull_request_too_large_for_one_prompt_is_rated_in_parts(
+    billing: GitFixture, data_dir: Path, config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("bussola.review.descriptions.PART_CODE_CHARACTERS", 1)
+    provider = FakeProvider(ratings(RATING))
+    api = ai_client(billing, data_dir, config_file, provider)
+    review_id = api.start_review()
+
+    assert rate(api, review_id) == {"rated": 2, "failed": 0, "cancelled": False, "error": None}
+
+    first, second = provider.requests
+    assert "Name: total" in first.prompt
+    assert "Name: name" not in first.prompt
+    assert "Name: name" in second.prompt
+
+
 def test_the_batch_skips_units_already_rated_and_keeps_their_description(billing: GitFixture, data_dir: Path, config_file: Path) -> None:
     provider = FakeProvider(INSIGHT, ratings(RATING))
     api = ai_client(billing, data_dir, config_file, provider)

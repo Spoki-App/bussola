@@ -23,6 +23,7 @@ class Impact(StrEnum):
 
 
 MAX_SIDE_CHARACTERS = 40_000
+PART_CODE_CHARACTERS = 400_000
 MARKER_HASH_LENGTH = 16
 BINARY_SIDE = "Binary content that cannot be shown."
 UNIT_NAMES = {"module": "module-level code"}
@@ -181,12 +182,13 @@ def rate_units(
 ) -> BatchResult[int, None]:
     pending = unrated(snapshots, context.store.descriptions.descriptions(context.review.id))
     context.store.commit()
-    groups = rating_groups(pending, limit)
+    part_limit = rating_limit(pending, limit)
+    groups = rating_groups(pending, part_limit)
     outcome: BatchResult[int, None] = BatchResult()
 
     def rate(index: int) -> None:
         group = groups[index]
-        ratings = _ask_ratings(runner, group, cancellation, clip=limit is not None)
+        ratings = _ask_ratings(runner, group, cancellation, clip=part_limit is not None)
         for number, snapshot in enumerate(group, start=1):
             rating = ratings.get(RATING_ID.format(number))
             if rating is None:
@@ -201,6 +203,12 @@ def rate_units(
         outcome.errors.update(dict.fromkeys((snapshot.id for snapshot in groups[index]), error))
     outcome.cancelled, outcome.stopped_by = groups_outcome.cancelled, groups_outcome.stopped_by
     return outcome
+
+
+def rating_limit(snapshots: list[UnitSnapshot], limit: int | None) -> int | None:
+    if limit is None and sum(len(unit_prompt(snapshot, clip=False)) for snapshot in snapshots) > PART_CODE_CHARACTERS:
+        return PART_CODE_CHARACTERS
+    return limit
 
 
 def rating_groups(snapshots: list[UnitSnapshot], limit: int | None) -> list[list[UnitSnapshot]]:
