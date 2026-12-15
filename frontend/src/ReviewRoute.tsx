@@ -22,6 +22,7 @@ import { linkFocusFromSearch, needsThreads, resolveLinkFocus } from './review/li
 import { unitTitle } from './review/logic'
 import { moveLinksByUnit } from './review/moves'
 import { draftEndRow, draftRequest, draftRowKeys, finishSelection, isInline, isOpen, isResolved, nextDraft, shownResolvedAfter, threadsByRowKey, type Draft } from './review/threadPlacement'
+import { useReviewTab } from './tabs/useReviewTabs'
 
 interface CompareStart {
   range: CodeRangeRequest
@@ -86,6 +87,7 @@ export function ReviewRoute({ reviewId }: { reviewId: number }) {
   const openCount = (threads.data ?? []).filter(isOpen).length
   const search = useSearch()
   const linkFocus = useMemo(() => linkFocusFromSearch(search), [search])
+  const tab = useReviewTab(reviewId, review.data, linkFocus === null)
   const threadsSettled = threads.data !== undefined || threads.error !== null
   const link = useMemo(
     () =>
@@ -187,6 +189,8 @@ export function ReviewRoute({ reviewId }: { reviewId: number }) {
     <>
       <ReviewPage
         reviewId={reviewId}
+        initialFocusedId={tab.initialFocusedId}
+        onFocusChange={tab.onFocusChange}
         extensions={{
           onComment,
           onCommentSelectEnd,

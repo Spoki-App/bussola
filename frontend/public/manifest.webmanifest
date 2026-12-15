@@ -4,6 +4,10 @@
   "description": "Local, per-function code review on git branches",
   "start_url": "/",
   "display": "standalone",
+  "display_override": ["tabbed"],
+  "tab_strip": {
+    "new_tab_button": { "url": "/" }
+  },
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [

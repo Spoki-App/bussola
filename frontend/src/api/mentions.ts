@@ -7,7 +7,7 @@ export const mentionsKey = (reviewId: number) => ['mentions', reviewId] as const
 export function useMentionCandidates(reviewId: number, enabled: boolean) {
   return useQuery({
     queryKey: mentionsKey(reviewId),
-    queryFn: () => getJson<string[]>(`/reviews/${String(reviewId)}/mentions`),
+    queryFn: ({ signal }) => getJson<string[]>(`/reviews/${String(reviewId)}/mentions`, signal),
     enabled,
     staleTime: Infinity,
     retry: false,

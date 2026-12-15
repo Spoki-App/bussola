@@ -17,7 +17,7 @@ const sendKey = (reviewId: number) => ['send-ai-chat', reviewId] as const
 const chatPath = (reviewId: number) => `/reviews/${String(reviewId)}/ai-chat`
 
 export function useAiChat(reviewId: number) {
-  return useQuery({ queryKey: chatKey(reviewId), queryFn: () => getJson<AiChatMessage[]>(chatPath(reviewId)), retry: false })
+  return useQuery({ queryKey: chatKey(reviewId), queryFn: ({ signal }) => getJson<AiChatMessage[]>(chatPath(reviewId), signal), retry: false })
 }
 
 export function useSendAiChat(reviewId: number) {

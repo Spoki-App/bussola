@@ -9,7 +9,7 @@ export const threadsKey = (reviewId: number) => ['threads', reviewId] as const
 export function useThreads(reviewId: number, revisionId: number | undefined) {
   return useQuery({
     queryKey: [...threadsKey(reviewId), revisionId],
-    queryFn: () => getJson<Thread[]>(`/reviews/${String(reviewId)}/threads?revision_id=${String(revisionId)}`),
+    queryFn: ({ signal }) => getJson<Thread[]>(`/reviews/${String(reviewId)}/threads?revision_id=${String(revisionId)}`, signal),
     enabled: revisionId !== undefined,
   })
 }

@@ -241,3 +241,28 @@ def test_a_long_range_can_be_compared(api: ApiClient, git_repo: GitFixture) -> N
 
     assert comparison["left"]["line_count"] == 6000
     assert not comparison["identical"]
+
+
+def test_moves_are_detected_once_per_revision(api: ApiClient, git_repo: GitFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    detected: list[None] = []
+    detect = vars(move_detection)["detect_moves"]
+
+    def counted(*args: Any) -> Any:
+        detected.append(None)
+        return detect(*args)
+
+    monkeypatch.setattr("bussola.api.compare.detect_moves", counted)
+    git_repo.commit({"cart.py": TOTAL, "prices.py": "RATE = 1\n"})
+    git_repo.branch("feature")
+    git_repo.commit({"cart.py": "", "prices.py": "RATE = 1\n\n\n" + TOTAL})
+    review = api.start_review()
+
+    first = moves(api, review)
+    assert moves(api, review) == first
+    assert len(detected) == 1
+
+    git_repo.commit({"prices.py": "RATE = 2\n\n\n" + TOTAL})
+    api.refresh(review)
+
+    assert [described(move) for move in moves(api, review)] == [("total", "total", True)]
+    assert len(detected) == 2

@@ -137,7 +137,7 @@ export function useCreateReview(repoId: number) {
 export function useReview(reviewId: number) {
   return useQuery({
     queryKey: keys.review(reviewId),
-    queryFn: () => getJson<ReviewDetail>(`/reviews/${String(reviewId)}`),
+    queryFn: ({ signal }) => getJson<ReviewDetail>(`/reviews/${String(reviewId)}`, signal),
     refetchInterval: REVIEW_POLL_MS,
   })
 }
@@ -145,7 +145,7 @@ export function useReview(reviewId: number) {
 export function unitsQuery(reviewId: number, revisionId: number | undefined, filter: UnitFilter) {
   return queryOptions({
     queryKey: [...keys.units(reviewId), revisionId, filter],
-    queryFn: () => getJson<Unit[]>(`/reviews/${String(reviewId)}/units?revision_id=${String(revisionId)}&filter=${filter}`),
+    queryFn: ({ signal }) => getJson<Unit[]>(`/reviews/${String(reviewId)}/units?revision_id=${String(revisionId)}&filter=${filter}`, signal),
   })
 }
 
@@ -156,7 +156,7 @@ export function useUnits(reviewId: number, revisionId: number | undefined, filte
 export function useUnitDiff(reviewId: number, unit: Unit, mode: DiffMode | undefined, enabled: boolean) {
   return useQuery({
     queryKey: [...keys.diffs(reviewId), unit.id, mode, diffVersion(unit)],
-    queryFn: () => getJson<UnitDiff>(`/reviews/${String(reviewId)}/units/${String(unit.id)}/diff${mode ? `?mode=${mode}` : ''}`),
+    queryFn: ({ signal }) => getJson<UnitDiff>(`/reviews/${String(reviewId)}/units/${String(unit.id)}/diff${mode ? `?mode=${mode}` : ''}`, signal),
     enabled,
   })
 }

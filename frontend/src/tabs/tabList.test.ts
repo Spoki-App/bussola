@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+
+import { EMPTY_TABS, MAX_CLOSED_TABS, lastClosed, neighbourOf, parseTabList, steppedTab, touched, warmReviews, withLabel, withTab, withoutTab, type TabList } from './tabList'
+
+function opened(...reviewIds: number[]): TabList {
+  return reviewIds.reduce(withTab, EMPTY_TABS)
+}
+
+describe('tab list', () => {
+  it('opens each review once, in the order opened', () => {
+    const list = withTab(opened(3, 1), 3)
+
+    expect(list.tabs.map((tab) => tab.reviewId)).toEqual([3, 1])
+  })
+
+  it('remembers closed tabs, most recent first, and reopens them with their label', () => {
+    const closed = withoutTab(withoutTab(withLabel(opened(1, 2, 3), 2, 'demo#2 Fix'), 2), 3)
+
+    expect(closed.tabs.map((tab) => tab.reviewId)).toEqual([1])
+    expect(lastClosed(closed)).toEqual({ reviewId: 3, label: '' })
+
+    const reopened = withTab(withoutTab(closed, 3), 2)
+
+    expect(reopened.tabs).toEqual([{ reviewId: 1, label: '' }, { reviewId: 2, label: 'demo#2 Fix' }])
+    expect(reopened.closed.map((tab) => tab.reviewId)).toEqual([3])
+  })
+
+  it('keeps a bounded number of closed tabs', () => {
+    const ids = Array.from({ length: MAX_CLOSED_TABS + 5 }, (_, index) => index + 1)
+    const list = ids.reduce(withoutTab, opened(...ids))
+
+    expect(list.closed).toHaveLength(MAX_CLOSED_TABS)
+    expect(lastClosed(list)?.reviewId).toBe(ids.at(-1))
+  })
+
+  it('leaves the list unchanged when nothing changes', () => {
+    const list = withLabel(opened(1), 1, 'demo')
+
+    expect(withTab(list, 1)).toBe(list)
+    expect(withoutTab(list, 9)).toBe(list)
+    expect(withLabel(list, 1, 'demo')).toBe(list)
+    expect(withLabel(list, 9, 'other')).toBe(list)
+  })
+
+  it('moves to the tab on the right of a closed one, else to the left', () => {
+    const list = opened(1, 2, 3)
+
+    expect(neighbourOf(list, 2)).toBe(3)
+    expect(neighbourOf(list, 3)).toBe(2)
+    expect(neighbourOf(opened(1), 1)).toBeNull()
+    expect(neighbourOf(list, 9)).toBeNull()
+  })
+
+  it('steps to the previous or next tab, wrapping around, and from home to the first or last', () => {
+    const list = opened(1, 2, 3)
+
+    expect(steppedTab(list, 3, 1)).toBe(1)
+    expect(steppedTab(list, 1, -1)).toBe(3)
+    expect(steppedTab(list, 2, 1)).toBe(3)
+    expect(steppedTab(list, null, 1)).toBe(1)
+    expect(steppedTab(list, null, -1)).toBe(3)
+    expect(steppedTab(EMPTY_TABS, null, 1)).toBeNull()
+  })
+
+  it('reads only well formed tabs from storage', () => {
+    const list = parseTabList({
+      tabs: [{ reviewId: 4, label: 'demo#4' }, { reviewId: 4 }, { reviewId: -1 }, { reviewId: '5' }, null, { reviewId: 6, label: 7 }],
+      closed: [{ reviewId: 6 }, { reviewId: 8, label: 'old' }],
+    })
+
+    expect(list).toEqual({ tabs: [{ reviewId: 4, label: 'demo#4' }, { reviewId: 6, label: '' }], closed: [{ reviewId: 8, label: 'old' }] })
+    expect(parseTabList('nonsense')).toEqual(EMPTY_TABS)
+    expect(parseTabList({ tabs: 'nope' })).toEqual(EMPTY_TABS)
+  })
+})
+
+describe('warm reviews', () => {
+  it('keeps the active review and the most recently used open tabs', () => {
+    const recent = [5, 4, 3, 2, 1].reduceRight<number[]>((ids, id) => touched(ids, id), [])
+
+    expect(recent).toEqual([5, 4, 3, 2, 1])
+    expect(warmReviews(recent, new Set([1, 2, 3, 4, 5]), 5, 2)).toEqual(new Set([5, 4, 3]))
+    expect(warmReviews(recent, new Set([1, 2, 5]), 5, 2)).toEqual(new Set([5, 2, 1]))
+  })
+
+  it('keeps only recently used open tabs when no review is shown', () => {
+    expect(warmReviews([3, 2, 1], new Set([1, 2, 3]), null, 2)).toEqual(new Set([3, 2]))
+    expect(warmReviews([3, 2, 1], new Set(), null, 2)).toEqual(new Set())
+  })
+})

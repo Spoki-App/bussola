@@ -1,10 +1,11 @@
 import textwrap
 from collections.abc import Sequence
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from bussola.api.deps import ContextDep, resolve_revision, snapshot_of
 from bussola.api.schemas import CodeRangeIn, CodeRangeOut, CompareIn, CompareOut, MoveOut
+from bussola.api.state import app_state
 from bussola.api.views import diff_row_out
 from bussola.errors import InvalidRequestError
 from bussola.review.context import ReviewContext
@@ -17,10 +18,14 @@ PASTED_PATH = "clipboard"
 
 
 @router.get("/reviews/{review_id}/moves")
-def list_moves(context: ContextDep, revision_id: int | None = None) -> list[MoveOut]:
+def list_moves(context: ContextDep, request: Request, revision_id: int | None = None) -> list[MoveOut]:
     revision = resolve_revision(context, revision_id)
-    moves = detect_moves(context.store.reviews.snapshots(revision.id))
-    return [MoveOut(removed=_range_out(move.removed), added=_range_out(move.added), similarity=move.similarity, identical=move.identical) for move in moves]
+
+    def detect() -> list[MoveOut]:
+        moves = detect_moves(context.store.reviews.snapshots(revision.id))
+        return [MoveOut(removed=_range_out(move.removed), added=_range_out(move.added), similarity=move.similarity, identical=move.identical) for move in moves]
+
+    return app_state(request).moves.get_or_compute((context.review.id, revision.id, revision.head_sha, revision.merge_base_sha), detect)
 
 
 @router.post("/reviews/{review_id}/compare")

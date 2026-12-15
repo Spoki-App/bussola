@@ -13,7 +13,7 @@ export const GITHUB_SYNC_INTERVAL_MS = 3 * 60 * 1000
 const GITHUB_SYNC_STALE_MS = 60 * 1000
 
 export function useForge(reviewId: number) {
-  return useQuery({ queryKey: forgeKey(reviewId), queryFn: () => getJson<ForgeOverview>(`/reviews/${String(reviewId)}/forge`), retry: false, staleTime: GITHUB_SYNC_STALE_MS })
+  return useQuery({ queryKey: forgeKey(reviewId), queryFn: ({ signal }) => getJson<ForgeOverview>(`/reviews/${String(reviewId)}/forge`, signal), retry: false, staleTime: GITHUB_SYNC_STALE_MS })
 }
 
 export function useLinkPullRequest(reviewId: number) {
@@ -66,7 +66,7 @@ export function useGitHubSync(reviewId: number, headSha: string | undefined) {
 }
 
 export function useMergeOptions(reviewId: number) {
-  return useQuery({ queryKey: [...forgeKey(reviewId), 'merge'], queryFn: () => getJson<MergeOptions>(`/reviews/${String(reviewId)}/forge/merge`), retry: false })
+  return useQuery({ queryKey: [...forgeKey(reviewId), 'merge'], queryFn: ({ signal }) => getJson<MergeOptions>(`/reviews/${String(reviewId)}/forge/merge`, signal), retry: false })
 }
 
 export function useMerge(reviewId: number) {

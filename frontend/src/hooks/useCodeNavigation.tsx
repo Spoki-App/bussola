@@ -68,6 +68,13 @@ export function useCodeNavigation(reviewId: number, revisionId: number | undefin
   const [hint, setHint] = useState<ServerHint | null>(null)
   const latest = useRef(0)
   const latestReveal = useRef(0)
+  useEffect(
+    () => () => {
+      latest.current += 1
+      latestReveal.current += 1
+    },
+    [],
+  )
 
   const reveal = useCallback((found: CodeTarget) => {
     latestReveal.current += 1

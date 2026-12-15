@@ -403,6 +403,82 @@ textarea {
   text-decoration: none;
 }
 
+.review-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+}
+
+.review-tabs ul {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.review-tab {
+  display: flex;
+  flex: 0 1 220px;
+  align-items: center;
+  min-width: 96px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+}
+
+.review-tab.active {
+  border-color: var(--border-strong);
+  background: var(--bg);
+  box-shadow: var(--shadow-lift);
+}
+
+.review-tab a {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 4px 5px 10px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-tab.active a {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.review-tab a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.review-tabs button.icon-button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.review-tabs button.icon-button:hover:not(:disabled) {
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+
+.review-tab-close .action-icon {
+  width: 13px;
+  height: 13px;
+}
+
 .who {
   color: var(--muted);
   font-size: 13px;

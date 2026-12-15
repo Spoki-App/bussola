@@ -342,6 +342,26 @@ describe('useCodeNavigation', () => {
     expect(within(popup).getAllByRole('button')).toHaveLength(2)
   })
 
+  it('stops polling the index once the review is closed', async () => {
+    let polls = 0
+    serve(
+      () => found([], { ready: false }),
+      () => {
+        polls += 1
+        return false
+      },
+    )
+    renderHarness()
+    expect(await screen.findByText(/Indexing the repository/)).toBeInTheDocument()
+    await waitFor(() => { expect(polls).toBeGreaterThan(1) })
+
+    cleanup()
+    const pollsAtClose = polls
+    await new Promise((done) => setTimeout(done, 1000))
+
+    expect(polls).toBeLessThanOrEqual(pollsAtClose + 1)
+  })
+
   it('says when nothing is found', async () => {
     serve(() => found([], { origin: 'definition' }))
     renderHarness()

@@ -24,7 +24,7 @@ function unitPath(reviewId: number, unit: Unit) {
 function descriptionsQuery(reviewId: number, revisionId: number) {
   return {
     queryKey: descriptionsKey(reviewId, revisionId),
-    queryFn: () => getJson<UnitDescription[]>(`/reviews/${String(reviewId)}/descriptions?revision_id=${String(revisionId)}`),
+    queryFn: ({ signal }: { signal: AbortSignal }) => getJson<UnitDescription[]>(`/reviews/${String(reviewId)}/descriptions?revision_id=${String(revisionId)}`, signal),
     retry: false,
   }
 }

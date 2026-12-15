@@ -24,7 +24,7 @@ const reviewPath = (reviewId: number) => `/reviews/${String(reviewId)}/ai-review
 export function useAiReviewStatus(reviewId: number, poll: boolean) {
   return useQuery({
     queryKey: aiReviewKey(reviewId),
-    queryFn: () => getJson<AiReviewStatus>(reviewPath(reviewId)),
+    queryFn: ({ signal }) => getJson<AiReviewStatus>(reviewPath(reviewId), signal),
     retry: false,
     refetchInterval: (query) => (poll || query.state.data?.running ? PROGRESS_POLL_MS : false),
   })
@@ -60,13 +60,13 @@ export function useCancelAiReview(reviewId: number) {
 }
 
 export function useAiReviewRuns(reviewId: number) {
-  return useQuery({ queryKey: runsKey(reviewId), queryFn: () => getJson<AiReviewRun[]>(`${reviewPath(reviewId)}/runs`), retry: false })
+  return useQuery({ queryKey: runsKey(reviewId), queryFn: ({ signal }) => getJson<AiReviewRun[]>(`${reviewPath(reviewId)}/runs`, signal), retry: false })
 }
 
 export function useAiReviewRun(reviewId: number, runId: number | null) {
   return useQuery({
     queryKey: [...runsKey(reviewId), runId],
-    queryFn: () => getJson<AiReviewRunDetail>(`${reviewPath(reviewId)}/runs/${String(runId)}`),
+    queryFn: ({ signal }) => getJson<AiReviewRunDetail>(`${reviewPath(reviewId)}/runs/${String(runId)}`, signal),
     enabled: runId !== null,
     retry: false,
   })
