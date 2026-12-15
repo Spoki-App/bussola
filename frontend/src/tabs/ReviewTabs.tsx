@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 
 import { Icon, IconButton } from '../components/IconButton'
+import { Link } from '../Link'
 import { navigate, reviewPath } from '../navigation'
 import { lastClosed, type ReviewTab, type TabList } from './tabList'
 
@@ -23,6 +24,14 @@ function CloseIcon() {
   return (
     <Icon>
       <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+    </Icon>
+  )
+}
+
+function NewTabIcon() {
+  return (
+    <Icon>
+      <path d="M8 3.5v9M3.5 8h9" />
     </Icon>
   )
 }
@@ -71,6 +80,9 @@ export function ReviewTabs({ list, activeId, onClose, onReopen }: Props) {
           )
         })}
       </ul>
+      <Link to="/" className="review-tab-new" label="Home page">
+        <NewTabIcon />
+      </Link>
       {reopenable && (
         <IconButton className="review-tab-reopen" label="Reopen closed tab" description={tabLabel(reopenable)} icon={<ReopenIcon />} onClick={onReopen} />
       )}
