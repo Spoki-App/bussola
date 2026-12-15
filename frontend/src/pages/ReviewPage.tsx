@@ -72,6 +72,8 @@ export interface ReviewExtensions {
 interface Props {
   reviewId: number
   extensions?: ReviewExtensions
+  initialFocusedId?: number | null
+  onFocusChange?: (unitId: number | null) => void
 }
 
 const WIDE_LAYOUT_PX = 1400
@@ -217,7 +219,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
   )
 }
 
-export function ReviewPage({ reviewId, extensions = {} }: Props) {
+export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null, onFocusChange }: Props) {
   const review = useReview(reviewId)
   const [filter, setFilter] = useState<UnitFilter>(loadUnitFilter)
   const revisionId = review.data?.latest_revision?.id
@@ -261,7 +263,9 @@ export function ReviewPage({ reviewId, extensions = {} }: Props) {
     showAllUnits()
     return true
   })
-  const [focusedId, setFocusedId] = useState<number | null>(null)
+  const [focusedId, setFocusedId] = useState<number | null>(initialFocusedId)
+  const reportFocus = useEffectEvent((unitId: number | null) => { onFocusChange?.(unitId) })
+  useEffect(() => { reportFocus(focusedId) }, [focusedId])
   const actions = useRef(new Map<number, UnitActions>())
   const [panelHidden, setPanelHidden] = useState(loadPanelHidden)
   const { expanded: panelExpanded, expand: expandPanel, collapse: collapsePanel, columnRef: panelColumnRef, frameRef: panelFrameRef, triggerRef: panelTriggerRef, closeButtonRef: panelCloseRef, headerRef: panelHeaderRef, contentRef: panelContentRef, keepTabInside } = useExpandablePanel()
@@ -448,7 +452,7 @@ export function ReviewPage({ reviewId, extensions = {} }: Props) {
           </div>
           {filesHidden && unitControls}
           <div className="summary-row">
-            <p className="shortcuts muted">j / k move, n next to review, a approve or revoke, c comment, r sync, t show or hide the conversation. Click a line number to comment, compare or ask the AI; drag over line numbers or shift-click another to select several lines. Cmd or Ctrl+click a name to go to its definition or list its usages.</p>
+            <p className="shortcuts muted">j / k move, n next to review, a approve or revoke, c comment, r sync, t show or hide the conversation, [ / ] previous or next tab. Click a line number to comment, compare or ask the AI; drag over line numbers or shift-click another to select several lines. Cmd or Ctrl+click a name to go to its definition or list its usages.</p>
             <div className="summary-actions">
               <RateImpact repoId={data.repo_id} rating={rating} />
               <AiReview reviewId={reviewId} repoId={data.repo_id} review={aiReview} onShowLine={navigation.show} />

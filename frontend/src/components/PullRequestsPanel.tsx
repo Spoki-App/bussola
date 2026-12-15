@@ -1,7 +1,7 @@
 import { describeError } from '../api/client'
 import { usePullRequests, useReviewPullRequest, useSyncPullRequests } from '../api/pulls'
 import type { PullSyncResult } from '../api/types'
-import { Link } from '../Link'
+import { ReviewLink } from '../tabs/ReviewLink'
 import { navigate, reviewPath } from '../navigation'
 import { ErrorNote } from './Badges'
 import { ExternalLink } from './ExternalLink'
@@ -77,9 +77,9 @@ export function PullRequestsPanel({ repoId }: { repoId: number }) {
                 {start.isPending && start.variables === pull.number ? 'Fetching...' : 'Review'}
               </button>
             ) : (
-              <Link to={reviewPath(reviewId)} className="button-link">
+              <ReviewLink reviewId={reviewId} className="button-link">
                 Open review
-              </Link>
+              </ReviewLink>
             )}
           </li>
         ))}

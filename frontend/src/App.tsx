@@ -1,4 +1,5 @@
 import { useMe } from './api/hooks'
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { OpenPullRequestRoute } from './OpenPullRequestRoute'
 import { ReviewRoute } from './ReviewRoute'
 import { SettingsButton } from './components/SettingsDialog'
@@ -7,12 +8,25 @@ import { HomePage } from './pages/HomePage'
 import { Link } from './Link'
 import { reviewIdFromPath, usePathname } from './navigation'
 import { pullRequestUrlFromPath } from './review/pullRequestLink'
+import { useTabbedDisplay } from './tabs/displayMode'
+import { ReviewTabs } from './tabs/ReviewTabs'
+import { useReviewTabs } from './tabs/useReviewTabs'
+
+function stepUnlessModal(step: (direction: 1 | -1) => void, direction: 1 | -1) {
+  if (!document.querySelector('dialog[open], [aria-modal="true"]')) {
+    step(direction)
+  }
+}
 
 export default function App() {
   const pathname = usePathname()
   const me = useMe()
   const reviewId = reviewIdFromPath(pathname)
   const pullRequestUrl = pullRequestUrlFromPath(pathname)
+  const inAppTabs = !useTabbedDisplay()
+  const tabs = useReviewTabs(reviewId, inAppTabs)
+  const showTabs = inAppTabs && (tabs.list.tabs.length > 0 || tabs.list.closed.length > 0)
+  useKeyboardShortcuts(showTabs ? { '[': () => { stepUnlessModal(tabs.step, -1) }, ']': () => { stepUnlessModal(tabs.step, 1) } } : {})
 
   return (
     <div className="app">
@@ -21,7 +35,7 @@ export default function App() {
           <img src="/favicon.svg" alt="" width="22" height="22" />
           bussola
         </Link>
-        <span className="spacer" />
+        {showTabs ? <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} /> : <span className="spacer" />}
         {me.data && <span className="who" title={me.data.email}>{me.data.name}</span>}
         <SettingsButton />
       </header>

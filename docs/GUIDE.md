@@ -4,7 +4,7 @@ Every command, option and setting, in detail. For a tour of what bussola does, w
 
 - [Install](#install) and [updates](#updates), including [updating from bussola](#updating-from-bussola)
 - [Usage](#usage) and [shell completion](#shell-completion)
-- [Reviewing](#reviewing)
+- [Reviewing](#reviewing) and [several reviews in tabs](#several-reviews-in-tabs)
 - [Comparing code](#comparing-code)
 - [Comments](#comments) and [writing comments](#writing-comments)
 - [Code navigation](#code-navigation)
@@ -164,6 +164,14 @@ To approve part of a module or file, click a changed line in its diff (click it 
 
 Keyboard: `j` / `k` next and previous unit, `n` next unit to review, `a` approve or revoke (or approve the selected lines), `c` comment, `r` check for new commits, `t` show or hide the conversation panel (or close its wide window). Cmd/Ctrl+click a name to go to its definition or usages.
 
+## Several reviews in tabs
+
+Every review you open gets a tab in the top bar, so you can keep several pull requests open and move between them. The top bar stays at the top of the window while you scroll, so the tabs are always in reach. Click a tab to switch to it, × or a middle click to close it, and the arrow next to the tabs reopens the last closed one (up to ten are remembered). `[` and `]` move to the previous and next tab. Closing the tab you are on moves to the tab on its right, or back to the home page after the last one. The list of tabs, only which reviews and their names, is kept in this browser, so it survives a reload and a restart of the app.
+
+A tab you come back to opens where you left it: on the same unit, at the same scroll position. Only the tab on screen keeps its review in memory. The two tabs used most recently before it keep their data loaded so switching back is immediate; the others drop theirs, and their data is loaded again when you come back, so many large pull requests in tabs do not add up in memory. Loads still running for a tab you leave are stopped.
+
+In the installed app on ChromeOS, where Chrome shows the window's own tab strip, bussola uses that instead: a review opened from the home page opens in a new tab of the app window, the **+** button of the strip opens the home page, and the tab bar in the top bar is hidden. Each of those tabs runs on its own, so closing it frees all its memory. On macOS, Windows and Linux, Chrome does not show this tab strip yet, so the app uses the tabs in the top bar.
+
 ## Comparing code
 
 Code moved or extracted elsewhere is found automatically: a block of removed lines and a block of added lines with nearly the same code, in the same file or in another one, are linked both ways. The unit the code left gets **moved to `validate`**, the unit it arrived in gets **moved from `checkout`**, and a click on either opens the two blocks side by side, with the changed words highlighted. Moves that kept the code as it was, apart from indentation and blank lines, are marked **identical**. Small blocks (fewer than three lines with some code on them) and trivial lines such as `}` or `else:` are left out, so short or common snippets do not show up as moves.
@@ -274,6 +282,7 @@ In Chrome, Edge and other Chromium browsers, bussola can be installed as an app 
 - **Address:** the app belongs to the address it was installed from, port included. Install it from `http://127.0.0.1:8765`, the address `bussola serve` and `bussola://` links use by default. A server on another port (`--port`) works the same way, but is a separate app.
 - **Session token:** the app shares the session cookie with the browser, which keeps it for 30 days, across browser restarts. If the app shows "Not authorized" after the server restarted with a new token, open the link printed by `bussola serve` or a `bussola://` link.
 - **Server not running:** the app shows how to start it and reloads by itself once it is running.
+- **Tabs:** see [several reviews in tabs](#several-reviews-in-tabs). The app asks Chrome for a window with its own tab strip, which Chrome offers on ChromeOS; elsewhere the app window has a single page and bussola shows its own tabs.
 - **Links:** on macOS, with the app installed in Chrome, `bussola://` links, `https://bussola.spoki.com/` links and the page `bussola serve` opens at start open in a window of the app: bussola looks for the app Chrome installed for the address of the server and asks Chrome to open the link in it. Without the app for that address, on Linux and Windows, and with other Chromium browsers, they open in a tab. Links clicked inside Chrome to an address of the app open in the app on Chrome 139 and later, unless you turned this off in the app settings. GitHub links in the app still open in your browser.
 
 ## Themes

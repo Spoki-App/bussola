@@ -1,4 +1,3 @@
-from collections import OrderedDict
 from dataclasses import asdict
 
 from fastapi import APIRouter, Request, Response
@@ -18,7 +17,8 @@ from bussola.api.schemas import (
 )
 from bussola.api.state import app_state
 from bussola.api.views import forge_status_out, merge_options_out, publish_out, pull_request_out
-from bussola.forge.base import Asset, MergeRequest
+from bussola.forge.assets import AssetCache
+from bussola.forge.base import MergeRequest
 from bussola.forge.links import ForgeOverview, forge_overview, link_pull_request, review_repository
 from bussola.forge.merge import merge_pull_request, review_merge_options
 from bussola.forge.publish import ReviewVerdict, pending_comment_count, publish_comments, require_link
@@ -28,17 +28,15 @@ from bussola.review.repos import open_repo
 
 router = APIRouter(tags=["forge"])
 
-ASSET_CACHE_SIZE = 64
-_assets: OrderedDict[str, Asset] = OrderedDict()
+_assets = AssetCache()
 
 
 @router.get("/forge/asset")
 def forge_asset(url: str, request: Request) -> Response:
-    asset = _assets.get(url) or app_state(request).forge.download_asset(url)
-    _assets[url] = asset
-    _assets.move_to_end(url)
-    while len(_assets) > ASSET_CACHE_SIZE:
-        _assets.popitem(last=False)
+    asset = _assets.get(url)
+    if asset is None:
+        asset = app_state(request).forge.download_asset(url)
+        _assets.put(url, asset)
     return image_response(asset.data, asset.content_type)
 
 

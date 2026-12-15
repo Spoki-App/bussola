@@ -6,6 +6,8 @@ from typing import Self
 import pytest
 
 from bussola.forge import github
+from bussola.forge.assets import AssetCache
+from bussola.forge.base import Asset
 from tests.apiclient import ApiClient
 
 ASSET = "https://github.com/user-attachments/assets/ad4619dd-3cdd-4568-a5e3-2fad4b1db525"
@@ -72,3 +74,33 @@ def test_attachments_that_are_not_images_are_refused(api: ApiClient) -> None:
     response = api.client.get("/api/forge/asset", params={"url": "https://github.com/user-attachments/assets/00000000-3cdd-4568-a5e3-2fad4b1db525"})
 
     assert response.status_code == 502
+
+
+def test_the_attachment_cache_keeps_the_most_recent_images_within_its_byte_budget() -> None:
+    cache = AssetCache(max_entries=10, max_bytes=100)
+    for index in range(3):
+        cache.put(f"image-{index}", Asset("image/png", bytes(30)))
+    assert cache.get("image-0") is not None
+
+    cache.put("image-3", Asset("image/png", bytes(30)))
+
+    assert cache.size == 90
+    assert [index for index in range(4) if cache.get(f"image-{index}") is not None] == [0, 2, 3]
+
+
+def test_the_attachment_cache_skips_images_larger_than_its_budget_and_counts_replacements_once() -> None:
+    cache = AssetCache(max_entries=10, max_bytes=100)
+    cache.put("huge", Asset("image/png", bytes(101)))
+    cache.put("small", Asset("image/png", bytes(40)))
+    cache.put("small", Asset("image/png", bytes(50)))
+
+    assert cache.get("huge") is None
+    assert cache.size == 50
+
+
+def test_the_attachment_cache_keeps_a_bounded_number_of_images() -> None:
+    cache = AssetCache(max_entries=2, max_bytes=100)
+    for index in range(3):
+        cache.put(f"image-{index}", Asset("image/png", b"x"))
+
+    assert [cache.get(f"image-{index}") is not None for index in range(3)] == [False, True, True]

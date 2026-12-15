@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, postJson } from './client'
+import { ApiError, getJson, postJson } from './client'
 
 function respond(status: number, body: unknown) {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json(body, { status }))))
@@ -42,5 +42,26 @@ describe('ApiError', () => {
     respond(404, { detail: 'Not Found' })
 
     expect((await failure()).code).toBeNull()
+  })
+})
+
+describe('reading data', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('stops the request when the data is no longer wanted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => { reject(new DOMException('Aborted', 'AbortError')) })
+      })),
+    )
+    const wanted = new AbortController()
+
+    const reading = getJson('/reviews/3/units/7/diff', wanted.signal)
+    wanted.abort()
+
+    await expect(reading).rejects.toThrow('Aborted')
   })
 })

@@ -4,7 +4,15 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Tabs** for reviews, to keep several pull requests open in the installed app or in a browser tab. Every review you open gets a tab in the top bar, which now stays at the top of the window while the page scrolls, with close, a middle click to close, **Reopen closed tab** and the shortcuts `[` and `]`, and the list survives a reload. A tab you come back to opens on the same unit at the same scroll position. Only the tab on screen keeps its review in memory and the two most recently used ones keep their data, so ten large pull requests in tabs use about half the memory that moving between them used before. On ChromeOS the installed app uses the window's own tab strip instead, opening reviews from the home page in new tabs.
+
 ### Fixed
+
+- Leaving a review stops its loads still running, so the next review does not wait behind them, and stops checking whether the code navigation index is ready.
+- **Moves** between units are worked out once per revision instead of on every opening of the review, which took seconds on a large pull request.
+- Images of GitHub comments are kept in memory up to 32 MB in all, instead of up to 64 images of up to 25 MB each.
 
 - **AI review** of a very large pull request takes far fewer calls and tokens. Instead of parts of 15 units that each showed only definitions and made the model open every unit through a lookup, it sends the code itself in parts of at most 400,000 characters, the default for any pull request larger than that: a pull request of 3,688 units went from 250 calls to 13. A changed unit too large to show whole, such as a big data file, is sent as its changed lines instead of two clipped sides that could leave the change out, and the list of changed units is shorter, one line per file, and is shared by every part so the prompt cache can reuse it.
 - While an **AI review** runs in several parts, the progress names the part (**AI review, part 2 of 13**), and **Cancel** says in its tooltip and in the result that the part still running is not kept and its units are reviewed by the next **AI review**. Units of a cancelled part used to look as if the review had never started them.

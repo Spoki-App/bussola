@@ -10,7 +10,7 @@ export interface LineLength {
 export function useLineLength(reviewId: number, revisionId: number | undefined) {
   return useQuery({
     queryKey: ['line-length', reviewId, revisionId],
-    queryFn: () => getJson<LineLength>(`/reviews/${String(reviewId)}/line-length?revision_id=${String(revisionId)}`),
+    queryFn: ({ signal }) => getJson<LineLength>(`/reviews/${String(reviewId)}/line-length?revision_id=${String(revisionId)}`, signal),
     enabled: revisionId !== undefined,
     staleTime: Infinity,
     placeholderData: keepPreviousData,

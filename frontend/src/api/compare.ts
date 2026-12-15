@@ -6,7 +6,7 @@ import type { Comparison, ComparisonRequest, Move } from './types'
 export function useMoves(reviewId: number, revisionId: number | undefined) {
   return useQuery({
     queryKey: ['moves', reviewId, revisionId],
-    queryFn: () => getJson<Move[]>(`/reviews/${String(reviewId)}/moves?revision_id=${String(revisionId)}`),
+    queryFn: ({ signal }) => getJson<Move[]>(`/reviews/${String(reviewId)}/moves?revision_id=${String(revisionId)}`, signal),
     enabled: revisionId !== undefined,
     staleTime: Infinity,
   })

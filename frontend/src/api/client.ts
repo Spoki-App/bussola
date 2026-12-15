@@ -15,12 +15,13 @@ function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   return body === undefined ? send<T>(method, path) : send<T>(method, path, 'application/json', JSON.stringify(body))
 }
 
-async function send<T>(method: string, path: string, contentType?: string, body?: BodyInit): Promise<T> {
+async function send<T>(method: string, path: string, contentType?: string, body?: BodyInit, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: 'same-origin',
     headers: contentType === undefined ? undefined : { 'Content-Type': contentType },
     body,
+    ...(signal ? { signal } : {}),
   })
   if (!response.ok) {
     throw await apiError(response)
@@ -48,7 +49,7 @@ function fallbackMessage(response: Response): string {
   return `Request failed with status ${String(response.status)}`
 }
 
-export const getJson = <T>(path: string) => request<T>('GET', path)
+export const getJson = <T>(path: string, signal?: AbortSignal) => send<T>('GET', path, undefined, undefined, signal)
 export const postJson = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {})
 export const patchJson = <T>(path: string, body: unknown) => request<T>('PATCH', path, body)
 export const putJson = <T>(path: string, body: unknown) => request<T>('PUT', path, body)

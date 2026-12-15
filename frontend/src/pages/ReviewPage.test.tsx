@@ -696,4 +696,23 @@ describe('ReviewPage on a very large pull request', () => {
     await waitFor(() => { expect(container.querySelectorAll('table.diff')).toHaveLength(3) })
     expect(diffUrls).toEqual(['/api/reviews/3/units/0/diff', '/api/reviews/3/units/1/diff', '/api/reviews/3/units/2/diff'])
   })
+
+  it('starts on the unit a tab was left on, loading only its diff, and reports where the focus moves', async () => {
+    const diffUrls = serveLargeReview()
+    const onFocusChange = vi.fn()
+    Element.prototype.scrollIntoView = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ReviewPage reviewId={3} initialFocusedId={57} onFocusChange={onFocusChange} />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => { expect(document.getElementById('unit-57')).toHaveClass('focused') })
+    await waitFor(() => { expect(diffUrls).toEqual(['/api/reviews/3/units/57/diff']) })
+    expect(onFocusChange).toHaveBeenLastCalledWith(57)
+
+    fireEvent.keyDown(window, { key: 'j' })
+
+    await waitFor(() => { expect(onFocusChange).toHaveBeenLastCalledWith(58) })
+  })
 })

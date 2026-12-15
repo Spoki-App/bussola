@@ -112,7 +112,7 @@ export function useSourceFile(reviewId: number, revisionId: number | undefined, 
   const library = location?.library ?? false
   return useQuery<ShownFile>({
     queryKey: ['source', reviewId, revisionId, side, path, library],
-    queryFn: () => getJson<ShownFile>(library ? `/reviews/${String(reviewId)}/library-source?${new URLSearchParams({ path }).toString()}` : `/reviews/${String(reviewId)}/source?${query(revisionId, side, { path })}`),
+    queryFn: ({ signal }) => getJson<ShownFile>(library ? `/reviews/${String(reviewId)}/library-source?${new URLSearchParams({ path }).toString()}` : `/reviews/${String(reviewId)}/source?${query(revisionId, side, { path })}`, signal),
     enabled: location !== undefined,
     staleTime: INDEX_STALE_MS,
   })

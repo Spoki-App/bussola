@@ -9,7 +9,7 @@ import { CourseStrip, ErrorNote } from '../components/Badges'
 import { CommentCount } from '../components/CommentCount'
 import { PullRequestsPanel, PullSyncSummary } from '../components/PullRequestsPanel'
 import { ReviewTitle } from '../components/ReviewTitle'
-import { Link } from '../Link'
+import { ReviewLink } from '../tabs/ReviewLink'
 import { navigate, reviewPath, useSearch } from '../navigation'
 import { useOpenReview } from '../openReview'
 import { addRepositoryRequestFromSearch, type AddRepositoryRequest } from '../review/pullRequestLink'
@@ -106,9 +106,9 @@ function RepoSection({ repo, filter }: { repo: Repo; filter: ReviewFilter }) {
       <ul className="review-list">
         {shown.map((review) => (
           <li key={review.id}>
-            <Link to={reviewPath(review.id)} className="review-link">
+            <ReviewLink reviewId={review.id} className="review-link">
               <ReviewTitle review={review} />
-            </Link>
+            </ReviewLink>
             <CourseStrip counts={review.counts} percent={progressPercent(review)} label={`Progress of ${review.head_ref}`} />
             <span className="review-count">
               <strong>{review.approved}</strong>
