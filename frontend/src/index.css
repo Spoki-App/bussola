@@ -482,6 +482,23 @@ textarea {
   color: var(--text);
 }
 
+.review-tab-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.review-tab-new:hover {
+  background: var(--bg-sunken);
+  color: var(--text);
+  text-decoration: none;
+}
+
 .review-tab-close .action-icon {
   width: 13px;
   height: 13px;

@@ -39,7 +39,7 @@ function visit(reviewId: number) {
 
 function shownTabs(): string[] {
   const bar = screen.queryByRole('navigation', { name: 'Open reviews' })
-  return bar ? within(bar).queryAllByRole('link').map((link) => link.textContent) : []
+  return bar ? within(bar).queryAllByRole('listitem').map((item) => within(item).getByRole('link').textContent) : []
 }
 
 function page(): string {
@@ -111,6 +111,21 @@ describe('review tabs', () => {
 
     expect(page()).toBe('review 3')
     expect(shownTabs()).toEqual(['Review 3'])
+  })
+
+  it('goes to the home page from the + at the end of the tabs, keeping the tabs, and leaves a modified click to the browser', () => {
+    renderTabs()
+    visit(1)
+    visit(2)
+    const home = screen.getByRole('link', { name: 'Home page' })
+
+    expect(home).toHaveAttribute('href', '/')
+    expect(fireEvent.click(home, { metaKey: true })).toBe(true)
+    expect(page()).toBe('review 2')
+
+    expect(fireEvent.click(home)).toBe(false)
+    expect(page()).toBe('home')
+    expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
   })
 
   it('closes a tab with the middle mouse button', () => {

@@ -6,10 +6,12 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- **Tabs** for reviews, to keep several pull requests open in the installed app or in a browser tab. Every review you open gets a tab in the top bar, which now stays at the top of the window while the page scrolls, with close, a middle click to close, **Reopen closed tab** and the shortcuts `[` and `]`, and the list survives a reload. A tab you come back to opens on the same unit at the same scroll position. Only the tab on screen keeps its review in memory and the two most recently used ones keep their data, so ten large pull requests in tabs use about half the memory that moving between them used before. On ChromeOS the installed app uses the window's own tab strip instead, opening reviews from the home page in new tabs.
+- **Tabs** for reviews, to keep several pull requests open in the installed app or in a browser tab. Every review you open gets a tab in the top bar, which now stays at the top of the window while the page scrolls, with close, a middle click to close, a **+** after the tabs that opens the home page like the logo, **Reopen closed tab** and the shortcuts `[` and `]`, and the list survives a reload. A tab you come back to opens on the same unit at the same scroll position. Only the tab on screen keeps its review in memory and the two most recently used ones keep their data, so ten large pull requests in tabs use about half the memory that moving between them used before. On ChromeOS the installed app uses the window's own tab strip instead, opening reviews from the home page in new tabs.
 
 ### Fixed
 
+- A `bussola://` link opened while the app installed in Chrome has a window open brings that window to the front and opens the pull request in a new tab of it. It used to open another window, which showed the tabs of the first one again.
+- A window opened from another one, such as with a Cmd or Ctrl click on a review, starts with only the review it opens, instead of every tab of the window it came from. Each window keeps its own tabs across a reload, and opening the app again brings back the tabs last changed in any window.
 - Leaving a review stops its loads still running, so the next review does not wait behind them, and stops checking whether the code navigation index is ready.
 - **Moves** between units are worked out once per revision instead of on every opening of the review, which took seconds on a large pull request.
 - Images of GitHub comments are kept in memory up to 32 MB in all, instead of up to 64 images of up to 25 MB each.
