@@ -165,7 +165,7 @@ test('the top bar and its tabs stay in view, with the file headers below it, whi
   await card.getByRole('button', { name: 'Expand unit' }).click()
   await expect(card.getByTestId('thread')).toBeVisible()
   const tabs = page.getByRole('navigation', { name: 'Open reviews' })
-  await expect(tabs.getByRole('link')).toHaveCount(1)
+  await expect(tabs.getByRole('listitem')).toHaveCount(1)
 
   await card.evaluate((element) => { window.scrollBy(0, element.getBoundingClientRect().top - 20) })
 
