@@ -41,6 +41,24 @@ export function withoutTab(list: TabList, reviewId: number): TabList {
   }
 }
 
+export function withTabAt(list: TabList, tab: ReviewTab, index: number): TabList {
+  const from = list.tabs.findIndex((open) => open.reviewId === tab.reviewId)
+  const others = list.tabs.filter((open) => open.reviewId !== tab.reviewId)
+  const at = Math.max(0, Math.min(from >= 0 && from < index ? index - 1 : index, others.length))
+  if (from === at) {
+    return list
+  }
+  const placed = from >= 0 ? list.tabs[from] : { reviewId: tab.reviewId, label: tab.label.slice(0, MAX_LABEL_LENGTH) }
+  return {
+    tabs: [...others.slice(0, at), placed, ...others.slice(at)],
+    closed: list.closed.filter((closed) => closed.reviewId !== tab.reviewId),
+  }
+}
+
+export function withoutMovedTab(list: TabList, reviewId: number): TabList {
+  return hasTab(list, reviewId) ? { ...list, tabs: list.tabs.filter((tab) => tab.reviewId !== reviewId) } : list
+}
+
 export function withLabel(list: TabList, reviewId: number, label: string): TabList {
   const short = label.trim().slice(0, MAX_LABEL_LENGTH)
   if (!list.tabs.some((tab) => tab.reviewId === reviewId && tab.label !== short)) {
@@ -88,7 +106,7 @@ export function warmReviews(recent: readonly number[], open: ReadonlySet<number>
   return kept
 }
 
-function parseTab(value: unknown): ReviewTab | null {
+export function parseTab(value: unknown): ReviewTab | null {
   if (!isRecord(value) || typeof value.reviewId !== 'number' || !Number.isSafeInteger(value.reviewId) || value.reviewId <= 0) {
     return null
   }

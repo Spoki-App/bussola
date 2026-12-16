@@ -6,6 +6,7 @@ import { navigate, reviewPath } from '../navigation'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { dropReviewCaches } from './reviewCache'
 import { useScrollMemory } from './scrollMemory'
+import { TAB_CHANNEL, announceMovedTab, parseMovedTab, windowId, type DraggedTab } from './tabDrag'
 import { hasTab, neighbourOf, steppedTab, touched, warmReviews } from './tabList'
 import { reviewTabs, useTabList, type TabStore } from './tabStore'
 
@@ -31,12 +32,47 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
     dropReviewCaches(client, warmReviews(recent.current, open, activeId, WARM_TABS))
   }, [activeId, openKey, client])
 
-  const close = useCallback(
-    (reviewId: number) => {
+  const leave = useCallback(
+    (reviewId: number, remove: (reviewId: number) => void) => {
       const next = reviewId === activeId ? neighbourOf(store.list(), reviewId) : undefined
-      store.close(reviewId)
+      remove(reviewId)
       if (next !== undefined) {
         navigate(next === null ? '/' : reviewPath(next))
+      }
+    },
+    [activeId, store],
+  )
+
+  const close = useCallback((reviewId: number) => { leave(reviewId, store.close) }, [leave, store])
+
+  const leaveMoved = useRef(leave)
+  useEffect(() => {
+    leaveMoved.current = leave
+  }, [leave])
+
+  useEffect(() => {
+    if (!inApp) {
+      return
+    }
+    const channel = new BroadcastChannel(TAB_CHANNEL)
+    channel.onmessage = (event: MessageEvent) => {
+      const moved = parseMovedTab(event.data)
+      if (moved?.source === windowId) {
+        leaveMoved.current(moved.reviewId, store.release)
+      }
+    }
+    return () => { channel.close() }
+  }, [inApp, store])
+
+  const drop = useCallback(
+    (dragged: DraggedTab, index: number) => {
+      store.place(dragged.tab, index)
+      if (dragged.source === windowId) {
+        return
+      }
+      announceMovedTab({ reviewId: dragged.tab.reviewId, source: dragged.source })
+      if (dragged.tab.reviewId !== activeId) {
+        navigate(reviewPath(dragged.tab.reviewId))
       }
     },
     [activeId, store],
@@ -59,7 +95,7 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
     [activeId, store],
   )
 
-  return { list, close, reopen, step }
+  return { list, close, reopen, step, drop }
 }
 
 export function useReviewTab(reviewId: number, review: ReviewDetail | undefined, restoreScroll: boolean, store: TabStore = reviewTabs) {

@@ -4,6 +4,10 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Drag a tab from the top bar of one window to the top bar of another to move it there, at the place you drop it. The window it left closes it without listing it under **Reopen closed tab**, and a window with no tabs takes a tab dropped anywhere in it. Dragging a tab along the bar of its own window changes its place ([#214](https://github.com/Spoki-App/bussola/issues/214)).
+
 ### Fixed
 
 - **Rate impact** on a very large pull request rates its units in parts of at most 400,000 characters of code, as **AI review** does, with a unit too large to show whole sent as its changed lines. With Claude Code it sent every unit in one call and failed with "piped stdin input exceeds 10MB" ([#210](https://github.com/Spoki-App/bussola/issues/210)).
