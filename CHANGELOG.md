@@ -6,6 +6,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- A comment deleted on GitHub is deleted in bussola at the next sync, in line threads, the conversation and review summaries, and a thread left with no comment disappears. It used to stay in bussola forever. Replies written in bussola and not sent yet are kept, and nothing is deleted from a list GitHub cut short on a very large pull request ([#213](https://github.com/Spoki-App/bussola/issues/213)).
 - The column of units keeps its width while you scroll. With a unit width other than **Full** it grew to twice its width and back whenever a unit shown split came near the screen or went away, since only units near the screen load their diff. Its width now follows the diff layout and whether the review has modified units ([#208](https://github.com/Spoki-App/bussola/issues/208)).
 
 ## [0.6.0] - 2026-12-15

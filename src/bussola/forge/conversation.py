@@ -2,6 +2,7 @@ import hashlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import urldefrag
 
 from bussola.forge.base import Conversation, DiffSide, ForgeAdapter, RemoteNote, RemoteThread
 from bussola.forge.publish import body_hash, local_body
@@ -26,11 +27,12 @@ class UnitTarget:
 
 def import_conversation(context: ReviewContext, adapter: ForgeAdapter, link: ForgeLink, revision: Revision, conversation: Conversation | None = None) -> int:
     conversation = conversation or adapter.pull_request_conversation(link.repository, link.pr_number)
-    importer = _Importer(context, adapter.provider, conversation, revision)
+    importer = _Importer(context, adapter, conversation, revision)
     for note in conversation.notes:
         importer.import_note(note)
     for remote in conversation.threads:
         importer.import_thread(remote)
+    importer.remove_deleted()
     return importer.changes
 
 
@@ -68,7 +70,7 @@ def find_unit_target(snapshots: list[UnitSnapshot], remote: RemoteThread) -> Uni
 @dataclass
 class _Importer:
     context: ReviewContext
-    provider: str
+    adapter: ForgeAdapter
     conversation: Conversation
     revision: Revision
     changes: int = 0
@@ -76,9 +78,8 @@ class _Importer:
     _snapshots: list[UnitSnapshot] | None = None
 
     def __post_init__(self) -> None:
-        notes = self.conversation.notes + [note for thread in self.conversation.threads for note in thread.comments]
         known: defaultdict[str, list[PublishedComment]] = defaultdict(list)
-        for record in self.context.store.forge.published_by_remote(self.provider, [note.remote_id for note in notes]):
+        for record in self.context.store.forge.published_by_remote(self.adapter.provider, list(self._remote_ids())):
             if record.remote_id is not None:
                 known[record.remote_id].append(record)
         self._known = dict(known)
@@ -108,6 +109,37 @@ class _Importer:
                 self._follow_edit(note)
             else:
                 self._add_comment(thread, note)
+
+    def remove_deleted(self) -> None:
+        threads = {thread.id: thread for thread in self.context.store.threads.threads(self.context.review.id)}
+        comments = self.context.store.threads.comments(list(threads))
+        published = self.context.store.forge.published([comment.id for comment in comments])
+        remote_ids = self._remote_ids()
+        emptied: set[str] = set()
+        for comment in comments:
+            record = published.get(comment.id)
+            if comment.deleted_at is None and record is not None and self._deleted_remotely(record, remote_ids):
+                comment.deleted_at = utcnow()
+                emptied.add(comment.thread_id)
+                self.changes += 1
+        for thread_id in emptied:
+            if all(comment.deleted_at is not None for comment in comments if comment.thread_id == thread_id):
+                threads[thread_id].deleted_at = utcnow()
+
+    def _deleted_remotely(self, record: PublishedComment, remote_ids: set[str]) -> bool:
+        if record.provider != self.adapter.provider or record.remote_id is None or record.remote_id in remote_ids:
+            return False
+        source = self.adapter.note_source(record.remote_id)
+        return (
+            source is not None
+            and source not in self.conversation.truncated
+            and record.published_at < self.conversation.fetched_at
+            and _pull_url(record.remote_url) == self.conversation.pull.url
+        )
+
+    def _remote_ids(self) -> set[str]:
+        notes = self.conversation.notes + [note for thread in self.conversation.threads for note in thread.comments]
+        return {note.remote_id for note in notes}
 
     def _follow_edit(self, note: RemoteNote) -> None:
         records = self._known[note.remote_id]
@@ -158,7 +190,7 @@ class _Importer:
         comment = self.context.store.threads.add_comment(
             Comment(thread_id=thread.id, author_id=self._author_id(note.author), body=note.body, created_at=_parse_time(note.created_at))
         )
-        record = PublishedComment(comment.id, self.provider, note.remote_id, note.url or None, body_hash(self.context, comment))
+        record = PublishedComment(comment.id, self.adapter.provider, note.remote_id, note.url or None, body_hash(self.context, comment))
         record.remote_body_hash = _text_hash(note.body)
         self._known[note.remote_id] = [self.context.store.forge.save_published(record)]
         self.changes += 1
@@ -177,6 +209,10 @@ class _Importer:
 
 def _text_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _pull_url(remote_url: str | None) -> str | None:
+    return urldefrag(remote_url).url if remote_url else None
 
 
 def _parse_time(value: str) -> datetime:
