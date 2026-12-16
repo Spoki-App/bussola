@@ -1,20 +1,34 @@
 import { useEffect, useState } from 'react'
 
 import { isRecord } from '../settings/storage'
-import { parseTab, type ReviewTab } from './tabList'
+import { parseGroup, type TabGroup, type TabPlace } from './tabGroups'
+import { parseTab, parseTabs, type ReviewTab } from './tabList'
 
 export const TAB_DRAG_TYPE = 'application/x-bussola-tab'
+export const GROUP_DRAG_TYPE = 'application/x-bussola-tab-group'
 export const TAB_CHANNEL = 'bussola.tabs'
 
-export const windowId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(36)).join('')
+export function randomId(): string {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(36)).join('')
+}
+
+export const windowId = randomId()
 
 export interface DraggedTab {
   tab: ReviewTab
   source: string
 }
 
-export interface MovedTab {
-  reviewId: number
+export interface DraggedGroup {
+  group: TabGroup
+  tabs: ReviewTab[]
+  source: string
+}
+
+export type Dragged = DraggedTab | DraggedGroup
+
+export interface MovedTabs {
+  reviewIds: number[]
   source: string
 }
 
@@ -26,12 +40,22 @@ export function startTabDrag(data: DataTransfer, tab: ReviewTab): void {
   draggingFromHere = true
 }
 
+export function startGroupDrag(data: DataTransfer, group: TabGroup, tabs: readonly ReviewTab[]): void {
+  data.setData(GROUP_DRAG_TYPE, JSON.stringify({ group, tabs, source: windowId }))
+  data.effectAllowed = 'move'
+  draggingFromHere = true
+}
+
 export function endTabDrag(): void {
   draggingFromHere = false
 }
 
 export function carriesTab(data: DataTransfer | null): data is DataTransfer {
-  return data !== null && Array.from(data.types).includes(TAB_DRAG_TYPE)
+  return data !== null && (carriesGroup(data) || Array.from(data.types).includes(TAB_DRAG_TYPE))
+}
+
+export function carriesGroup(data: DataTransfer): boolean {
+  return Array.from(data.types).includes(GROUP_DRAG_TYPE)
 }
 
 export function readDraggedTab(data: DataTransfer): DraggedTab | null {
@@ -44,25 +68,38 @@ export function readDraggedTab(data: DataTransfer): DraggedTab | null {
   }
 }
 
-export function parseMovedTab(value: unknown): MovedTab | null {
-  if (!isRecord(value) || typeof value.source !== 'string' || typeof value.reviewId !== 'number') {
+export function readDraggedGroup(data: DataTransfer): DraggedGroup | null {
+  try {
+    const value: unknown = JSON.parse(data.getData(GROUP_DRAG_TYPE))
+    if (!isRecord(value) || typeof value.source !== 'string') {
+      return null
+    }
+    const group = parseGroup(value.group)
+    const tabs = parseTabs(value.tabs)
+    return group && tabs.length > 0 ? { group, tabs, source: value.source } : null
+  } catch {
     return null
   }
-  return { reviewId: value.reviewId, source: value.source }
 }
 
-export function announceMovedTab(moved: MovedTab): void {
+export function readDragged(data: DataTransfer): Dragged | null {
+  return carriesGroup(data) ? readDraggedGroup(data) : readDraggedTab(data)
+}
+
+export function parseMovedTabs(value: unknown): MovedTabs | null {
+  if (!isRecord(value) || typeof value.source !== 'string' || !Array.isArray(value.reviewIds)) {
+    return null
+  }
+  return { reviewIds: value.reviewIds.filter((reviewId) => typeof reviewId === 'number'), source: value.source }
+}
+
+export function announceMovedTabs(moved: MovedTabs): void {
   const channel = new BroadcastChannel(TAB_CHANNEL)
   channel.postMessage(moved)
   channel.close()
 }
 
-export function dropIndex(middles: readonly number[], x: number): number {
-  const index = middles.findIndex((middle) => x < middle)
-  return index < 0 ? middles.length : index
-}
-
-export function useTabDropInWindow(onDrop: ((dragged: DraggedTab, index: number) => void) | null, tabCount: number): boolean {
+export function useTabDropInWindow(onDrop: ((dragged: Dragged, place: TabPlace) => void) | null, tabCount: number): boolean {
   const [over, setOver] = useState(false)
   useEffect(() => {
     if (!onDrop) {
@@ -89,9 +126,9 @@ export function useTabDropInWindow(onDrop: ((dragged: DraggedTab, index: number)
         return
       }
       event.preventDefault()
-      const dragged = readDraggedTab(event.dataTransfer)
+      const dragged = readDragged(event.dataTransfer)
       if (dragged) {
-        onDrop(dragged, tabCount)
+        onDrop(dragged, { index: tabCount, group: null })
       }
     }
     document.addEventListener('dragover', dragOver)

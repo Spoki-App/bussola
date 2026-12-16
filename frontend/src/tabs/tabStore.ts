@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-import { EMPTY_TABS, lastClosed, withLabel, withStatus, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList, type TabStatus } from './tabList'
+import { withGroupAt, withGroupChange, withGroupClosed, withNewGroup, withTabInGroup, withoutGroup, type GroupChange, type TabGroup, type TabPlace } from './tabGroups'
+import { EMPTY_TABS, lastClosed, withLabel, withStatus, withTab, withTabAt, withoutMovedTabs, withoutTab, type ReviewTab, type TabList, type TabStatus } from './tabList'
 import { loadWindowTabs, saveWindowTabs } from './windowTabs'
 
 export { TABS_KEY } from './windowTabs'
@@ -22,8 +23,14 @@ export interface TabStore {
   subscribe: (listener: () => void) => () => void
   open: (reviewId: number) => void
   close: (reviewId: number) => void
-  place: (tab: ReviewTab, index: number) => void
-  release: (reviewId: number) => void
+  place: (tab: ReviewTab, place: TabPlace) => void
+  placeGroup: (group: TabGroup, tabs: readonly ReviewTab[], index: number) => void
+  release: (reviewIds: readonly number[]) => void
+  startGroup: (reviewId: number, groupId: string) => void
+  assign: (reviewId: number, groupId: string | null) => void
+  changeGroup: (groupId: string, change: GroupChange) => void
+  ungroup: (groupId: string) => void
+  closeGroup: (groupId: string) => void
   label: (reviewId: number, label: string) => void
   status: (reviewId: number, status: TabStatus) => void
   reopen: () => ReviewTab | undefined
@@ -60,8 +67,14 @@ export function createTabStore(load: () => TabList = loadWindowTabs, save: (list
     },
     open: (reviewId) => { change(withTab(current(), reviewId)) },
     close: (reviewId) => { change(withoutTab(current(), reviewId)) },
-    place: (tab, index) => { change(withTabAt(current(), tab, index)) },
-    release: (reviewId) => { change(withoutMovedTab(current(), reviewId)) },
+    place: (tab, place) => { change(withTabAt(current(), tab, place)) },
+    placeGroup: (group, tabs, index) => { change(withGroupAt(current(), group, tabs, index)) },
+    release: (reviewIds) => { change(withoutMovedTabs(current(), reviewIds)) },
+    startGroup: (reviewId, groupId) => { change(withNewGroup(current(), reviewId, groupId)) },
+    assign: (reviewId, groupId) => { change(withTabInGroup(current(), reviewId, groupId)) },
+    changeGroup: (groupId, groupChange) => { change(withGroupChange(current(), groupId, groupChange)) },
+    ungroup: (groupId) => { change(withoutGroup(current(), groupId)) },
+    closeGroup: (groupId) => { change(withGroupClosed(current(), groupId)) },
     label: (reviewId, label) => { change(withLabel(current(), reviewId, label)) },
     status: (reviewId, status) => { change(withStatus(current(), reviewId, status)) },
     reopen: () => {

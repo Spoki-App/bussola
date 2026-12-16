@@ -37,7 +37,7 @@ export default function App() {
           <img src="/favicon.svg" alt="" width="22" height="22" />
           bussola
         </Link>
-        {showTabs ? <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} dropping={dropping} /> : <span className="spacer" />}
+        {showTabs ? <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} groups={tabs.groups} dropping={dropping} /> : <span className="spacer" />}
         {me.data && <span className="who" title={me.data.email}>{me.data.name}</span>}
         <SettingsButton />
       </header>

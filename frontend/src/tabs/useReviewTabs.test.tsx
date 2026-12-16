@@ -12,7 +12,7 @@ import { GITHUB_SYNC_INTERVAL_MS } from '../api/forge'
 import { FakeEventSource } from '../test/eventSource'
 import { LISTENED_CHECK_INTERVAL_MS } from './checkSchedule'
 import { TAB_CHECK_TICK_MS } from './tabChecks'
-import { TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
+import { GROUP_DRAG_TYPE, TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import type { ReviewDetail } from '../api/types'
 import { WARM_TABS, useReviewTab, useReviewTabs } from './useReviewTabs'
@@ -28,7 +28,7 @@ function Harness({ store }: { store: TabStore }) {
   const dropping = useTabDropInWindow(inApp ? tabs.drop : null, tabs.list.tabs.length)
   return (
     <>
-      {inApp && <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} dropping={dropping} />}
+      {inApp && <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} groups={tabs.groups} dropping={dropping} />}
       <output aria-label="page">{reviewId === null ? 'home' : `review ${String(reviewId)}`}</output>
       <ReviewLink reviewId={7}>Open review 7</ReviewLink>
     </>
@@ -198,12 +198,12 @@ describe('review tabs', () => {
       store.close(6)
     })
 
-    expect(JSON.parse(localStorage.getItem(TABS_KEY) ?? 'null')).toEqual({ tabs: [{ reviewId: 5, label: 'demo#5 Fix' }], closed: [{ reviewId: 6, label: '' }] })
+    expect(JSON.parse(localStorage.getItem(TABS_KEY) ?? 'null')).toEqual({ tabs: [{ reviewId: 5, label: 'demo#5 Fix' }], closed: [{ reviewId: 6, label: '' }], groups: [] })
     expect(createTabStore().list()).toEqual(store.list())
   })
 
   it('remembers the view of open tabs only, in memory', () => {
-    const store = createTabStore(() => ({ tabs: [], closed: [] }), () => undefined)
+    const store = createTabStore(() => ({ tabs: [], closed: [], groups: [] }), () => undefined)
     store.open(5)
     store.remember(5, { focusedUnitId: 12 })
     store.remember(5, { anchor: { unitId: 14, offset: -20 } })
@@ -300,7 +300,7 @@ describe('dragging review tabs between windows', () => {
     expect(shownTabs()).toEqual(['Review 1', 'demo#5 Fix totals', 'Review 2'])
     expect(page()).toBe('review 5')
     expect(tabBar()).not.toHaveClass('dropping')
-    await waitFor(() => { expect(other.messages).toEqual([{ reviewId: 5, source: 'other' }]) })
+    await waitFor(() => { expect(other.messages).toEqual([{ reviewIds: [5], source: 'other' }]) })
     other.close()
   })
 
@@ -310,12 +310,12 @@ describe('dragging review tabs between windows', () => {
     visit(2)
     const elsewhere = new BroadcastChannel(TAB_CHANNEL)
 
-    elsewhere.postMessage({ reviewId: 1, source: 'other' })
+    elsewhere.postMessage({ reviewIds: [1], source: 'other' })
     await settle()
 
     expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
 
-    elsewhere.postMessage({ reviewId: 2, source: windowId })
+    elsewhere.postMessage({ reviewIds: [2], source: windowId })
     await waitFor(() => { expect(shownTabs()).toEqual(['Review 1']) })
 
     expect(page()).toBe('review 1')
@@ -539,5 +539,157 @@ describe('the state of a review on its tab', () => {
       await pass(TAB_CHECK_TICK_MS)
       expect(syncs()).toBe(4)
     })
+  })
+})
+
+describe('tab groups in the bar', () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false
+    }
+    localStorage.clear()
+    act(() => { navigate('/') })
+  })
+
+  function bar(): string[] {
+    return within(tabBar()).getAllByRole('listitem').map((item) => within(item).queryByRole('link')?.textContent ?? `[${within(item).getByRole('button').textContent}]`)
+  }
+
+  function openTabs(...reviewIds: number[]) {
+    renderTabs()
+    reviewIds.forEach(visit)
+  }
+
+  function tabMenu(name: string) {
+    fireEvent.contextMenu(screen.getByRole('link', { name }), { clientX: 10, clientY: 10 })
+    return within(screen.getByRole('dialog', { name: `Actions for ${name}` }))
+  }
+
+  function newGroup(tab: string, name: string) {
+    fireEvent.click(tabMenu(tab).getByRole('button', { name: 'Add to new group' }))
+    const field = screen.getByRole('textbox', { name: 'Group name' })
+    fireEvent.change(field, { target: { value: name } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+  }
+
+  function groupMenu(name: RegExp) {
+    fireEvent.contextMenu(screen.getByRole('button', { name }), { clientX: 10, clientY: 10 })
+    return within(screen.getByRole('dialog', { name: /^Edit group/ }))
+  }
+
+  it('groups tabs from their menu, names the group, and takes a tab out again', () => {
+    openTabs(1, 2, 3)
+
+    newGroup('Review 2', 'Checkout')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(bar()).toEqual(['Review 1', '[Checkout]', 'Review 2', 'Review 3'])
+
+    fireEvent.click(tabMenu('Review 1').getByRole('button', { name: 'Add to Checkout' }))
+
+    expect(bar()).toEqual(['[Checkout]', 'Review 2', 'Review 1', 'Review 3'])
+
+    fireEvent.click(tabMenu('Review 2').getByRole('button', { name: 'Remove from group' }))
+
+    expect(bar()).toEqual(['[Checkout]', 'Review 1', 'Review 2', 'Review 3'])
+  })
+
+  it('collapses a group, leaving its review, and expands it when one of its reviews is opened', () => {
+    openTabs(1, 2, 3)
+    newGroup('Review 3', 'Checkout')
+    const label = screen.getByRole('button', { name: 'Group Checkout, 1 tab' })
+
+    fireEvent.click(label)
+
+    expect(label).toHaveAttribute('aria-expanded', 'false')
+    expect(bar()).toEqual(['Review 1', 'Review 2', '[Checkout]'])
+    expect(page()).toBe('review 2')
+
+    visit(3)
+
+    expect(label).toHaveAttribute('aria-expanded', 'true')
+    expect(page()).toBe('review 3')
+  })
+
+  it('goes to the home page when the only tabs are in the group collapsed', () => {
+    openTabs(1)
+    newGroup('Review 1', 'Checkout')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Group Checkout/ }))
+
+    expect(page()).toBe('home')
+    expect(bar()).toEqual(['[Checkout]'])
+  })
+
+  it('changes the color of a group, ungroups its tabs and closes them all', () => {
+    openTabs(1, 2, 3)
+    newGroup('Review 1', 'Checkout')
+    fireEvent.click(tabMenu('Review 3').getByRole('button', { name: 'Add to Checkout' }))
+
+    fireEvent.click(groupMenu(/^Group Checkout/).getByRole('radio', { name: 'purple' }))
+
+    expect(screen.getByRole('button', { name: /^Group Checkout/ }).closest('li')).toHaveClass('group-purple')
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close group' }))
+
+    expect(bar()).toEqual(['Review 2'])
+    expect(page()).toBe('review 2')
+
+    newGroup('Review 2', 'Alone')
+    fireEvent.click(groupMenu(/^Group Alone/).getByRole('button', { name: 'Ungroup' }))
+
+    expect(bar()).toEqual(['Review 2'])
+  })
+
+  it('keeps groups across a reload', () => {
+    openTabs(1, 2)
+    newGroup('Review 2', 'Checkout')
+
+    const reloaded = createTabStore()
+
+    expect(reloaded.list().groups.map(({ name }) => name)).toEqual(['Checkout'])
+    expect(reloaded.list().tabs.map((open) => open.group === reloaded.list().groups[0].id)).toEqual([false, true])
+  })
+
+  it('drags a tab into a group and the whole group along the bar', () => {
+    openTabs(1, 2, 3)
+    newGroup('Review 1', 'Checkout')
+    layOutTabs()
+    const dragged = transfer()
+
+    fireEvent.dragStart(screen.getByRole('link', { name: 'Review 3' }), { dataTransfer: dragged })
+    fireEvent.dragOver(tabBar(), { dataTransfer: dragged, clientX: 180 })
+
+    expect(within(tabBar()).getAllByRole('listitem')[1]).toHaveClass('drop-after', 'drop-in-group')
+
+    fireEvent.drop(tabBar(), { dataTransfer: dragged, clientX: 180 })
+    fireEvent.dragEnd(screen.getByRole('link', { name: 'Review 3' }), { dataTransfer: dragged })
+
+    expect(bar()).toEqual(['[Checkout]', 'Review 1', 'Review 3', 'Review 2'])
+
+    layOutTabs()
+    const whole = transfer()
+    fireEvent.dragStart(screen.getByRole('button', { name: /^Group Checkout/ }), { dataTransfer: whole })
+    fireEvent.drop(tabBar(), { dataTransfer: whole, clientX: 900 })
+    fireEvent.dragEnd(screen.getByRole('button', { name: /^Group Checkout/ }), { dataTransfer: whole })
+
+    expect(bar()).toEqual(['Review 2', '[Checkout]', 'Review 1', 'Review 3'])
+  })
+
+  it('takes a group dragged from another window with all its tabs and tells that window', async () => {
+    const other = listen()
+    openTabs(1)
+    const group = { id: 'g', name: 'Checkout', color: 'blue', collapsed: false }
+    const carried = transfer({ [GROUP_DRAG_TYPE]: JSON.stringify({ group, tabs: [{ reviewId: 5, label: '' }, { reviewId: 6, label: '' }], source: 'other' }) })
+
+    fireEvent.drop(document.body, { dataTransfer: carried })
+
+    expect(bar()).toEqual(['Review 1', '[Checkout]', 'Review 5', 'Review 6'])
+    expect(page()).toBe('review 5')
+    await waitFor(() => { expect(other.messages).toEqual([{ reviewIds: [5, 6], source: 'other' }]) })
+    other.close()
   })
 })

@@ -4,8 +4,8 @@ import { EMPTY_TABS } from './tabList'
 import { TABS_KEY, loadWindowTabs, saveWindowTabs, windowStart } from './windowTabs'
 
 const ORIGIN = 'http://127.0.0.1:8765'
-const SHARED = { tabs: [{ reviewId: 4, label: 'demo#4 Add totals' }], closed: [] }
-const OWN = { tabs: [{ reviewId: 9, label: 'demo#9 Fix rounding' }], closed: [{ reviewId: 4, label: 'demo#4 Add totals' }] }
+const SHARED = { tabs: [{ reviewId: 4, label: 'demo#4 Add totals' }], closed: [], groups: [] }
+const OWN = { tabs: [{ reviewId: 9, label: 'demo#9 Fix rounding' }], closed: [{ reviewId: 4, label: 'demo#4 Add totals' }], groups: [] }
 
 describe('window tabs', () => {
   beforeEach(() => {

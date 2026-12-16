@@ -1,6 +1,7 @@
 import type { UnitState } from '../api/types'
 import { STATE_ORDER } from '../review/logic'
 import { isRecord } from '../settings/storage'
+import { arranged, groupOf, inGroup, moveInto, parseGroups, visibleTabs, withGroupChange, type TabGroup, type TabPlace } from './tabGroups'
 
 export interface TabStatus {
   counts: Record<UnitState, number>
@@ -16,31 +17,32 @@ export interface ReviewTab {
   reviewId: number
   label: string
   status?: TabStatus
+  group?: string
 }
 
 export interface TabList {
   tabs: ReviewTab[]
   closed: ReviewTab[]
+  groups: TabGroup[]
 }
 
-export const EMPTY_TABS: TabList = { tabs: [], closed: [] }
+export const EMPTY_TABS: TabList = { tabs: [], closed: [], groups: [] }
 
 export const MAX_CLOSED_TABS = 10
 export const MAX_LABEL_LENGTH = 120
+
+export function tabLabel(tab: ReviewTab): string {
+  return tab.label || `Review ${String(tab.reviewId)}`
+}
 
 export function hasTab(list: TabList, reviewId: number): boolean {
   return list.tabs.some((tab) => tab.reviewId === reviewId)
 }
 
 export function withTab(list: TabList, reviewId: number): TabList {
-  if (hasTab(list, reviewId)) {
-    return list
-  }
-  const reopened = list.closed.find((tab) => tab.reviewId === reviewId)
-  return {
-    tabs: [...list.tabs, reopened ?? { reviewId, label: '' }],
-    closed: list.closed.filter((tab) => tab.reviewId !== reviewId),
-  }
+  const open = list.tabs.find((tab) => tab.reviewId === reviewId)
+  const tab = open ?? list.closed.find((closed) => closed.reviewId === reviewId) ?? { reviewId, label: '' }
+  return withGroupChange(open ? list : moveInto(list, [tab], list.tabs.length), tab.group ?? null, { collapsed: false })
 }
 
 export function withoutTab(list: TabList, reviewId: number): TabList {
@@ -48,28 +50,25 @@ export function withoutTab(list: TabList, reviewId: number): TabList {
   if (!closing) {
     return list
   }
-  return {
+  return arranged({
+    ...list,
     tabs: list.tabs.filter((tab) => tab !== closing),
     closed: [closing, ...list.closed.filter((tab) => tab.reviewId !== reviewId)].slice(0, MAX_CLOSED_TABS),
-  }
+  })
 }
 
-export function withTabAt(list: TabList, tab: ReviewTab, index: number): TabList {
+export function withTabAt(list: TabList, tab: ReviewTab, { index, group }: TabPlace): TabList {
   const from = list.tabs.findIndex((open) => open.reviewId === tab.reviewId)
-  const others = list.tabs.filter((open) => open.reviewId !== tab.reviewId)
-  const at = Math.max(0, Math.min(from >= 0 && from < index ? index - 1 : index, others.length))
-  if (from === at) {
+  const known = from >= 0 ? list.tabs[from] : undefined
+  const target = groupOf(list, group)?.id ?? null
+  if (known && (from === index || from === index - 1) && (known.group ?? null) === target) {
     return list
   }
-  const placed = from >= 0 ? list.tabs[from] : { ...tab, label: tab.label.slice(0, MAX_LABEL_LENGTH) }
-  return {
-    tabs: [...others.slice(0, at), placed, ...others.slice(at)],
-    closed: list.closed.filter((closed) => closed.reviewId !== tab.reviewId),
-  }
+  return moveInto(list, [inGroup(known ?? { ...tab, label: tab.label.slice(0, MAX_LABEL_LENGTH) }, target)], index)
 }
 
-export function withoutMovedTab(list: TabList, reviewId: number): TabList {
-  return hasTab(list, reviewId) ? { ...list, tabs: list.tabs.filter((tab) => tab.reviewId !== reviewId) } : list
+export function withoutMovedTabs(list: TabList, reviewIds: readonly number[]): TabList {
+  return reviewIds.some((reviewId) => hasTab(list, reviewId)) ? arranged({ ...list, tabs: list.tabs.filter((tab) => !reviewIds.includes(tab.reviewId)) }) : list
 }
 
 export function withLabel(list: TabList, reviewId: number, label: string): TabList {
@@ -104,22 +103,25 @@ export function lastClosed(list: TabList): ReviewTab | undefined {
   return list.closed.at(0)
 }
 
-export function neighbourOf(list: TabList, reviewId: number): number | null {
+export function neighbourOf(list: TabList, reviewId: number, leaving: readonly number[] = [reviewId]): number | null {
   const index = list.tabs.findIndex((tab) => tab.reviewId === reviewId)
   if (index < 0) {
     return null
   }
-  return (list.tabs.at(index + 1) ?? (index > 0 ? list.tabs.at(index - 1) : undefined))?.reviewId ?? null
+  const staying = new Set(visibleTabs(list).filter((tab) => !leaving.includes(tab.reviewId)))
+  const near = list.tabs.slice(index + 1).find((tab) => staying.has(tab)) ?? list.tabs.slice(0, index).findLast((tab) => staying.has(tab))
+  return near?.reviewId ?? null
 }
 
 export function steppedTab(list: TabList, activeId: number | null, step: 1 | -1): number | null {
-  const count = list.tabs.length
+  const tabs = visibleTabs(list)
+  const count = tabs.length
   if (count === 0) {
     return null
   }
-  const index = list.tabs.findIndex((tab) => tab.reviewId === activeId)
+  const index = tabs.findIndex((tab) => tab.reviewId === activeId)
   const next = index < 0 ? (step > 0 ? 0 : count - 1) : (index + step + count) % count
-  return list.tabs[next].reviewId
+  return tabs[next].reviewId
 }
 
 export function touched(recent: readonly number[], reviewId: number): number[] {
@@ -168,10 +170,11 @@ export function parseTab(value: unknown): ReviewTab | null {
   }
   const label = typeof value.label === 'string' ? value.label.slice(0, MAX_LABEL_LENGTH) : ''
   const status = parseStatus(value.status)
-  return status ? { reviewId: value.reviewId, label, status } : { reviewId: value.reviewId, label }
+  const group = typeof value.group === 'string' && value.group !== '' ? value.group : undefined
+  return { reviewId: value.reviewId, label, ...(status && { status }), ...(group && { group }) }
 }
 
-function parseTabs(value: unknown): ReviewTab[] {
+export function parseTabs(value: unknown): ReviewTab[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -192,5 +195,6 @@ export function parseTabList(value: unknown): TabList {
   }
   const tabs = parseTabs(value.tabs)
   const open = new Set(tabs.map((tab) => tab.reviewId))
-  return { tabs, closed: parseTabs(value.closed).filter((tab) => !open.has(tab.reviewId)).slice(0, MAX_CLOSED_TABS) }
+  const closed = parseTabs(value.closed).filter((tab) => !open.has(tab.reviewId)).slice(0, MAX_CLOSED_TABS)
+  return arranged({ tabs, closed, groups: parseGroups(value.groups) })
 }
