@@ -4,22 +4,23 @@ import { CourseStrip } from '../components/Badges'
 import { Icon, IconButton } from '../components/IconButton'
 import { Link } from '../Link'
 import { navigate, reviewPath } from '../navigation'
-import { carriesTab, dropIndex, endTabDrag, readDraggedTab, startTabDrag, type DraggedTab } from './tabDrag'
+import { carriesGroup, carriesTab, endTabDrag, readDragged, startGroupDrag, startTabDrag, type Dragged } from './tabDrag'
 import { progressPercent } from '../review/logic'
 import { plural } from '../review/text'
-import { lastClosed, type ReviewTab, type TabList, type TabStatus } from './tabList'
+import { barItems, dropSlot, type DropSlot, type GroupItem, type TabItem } from './tabBar'
+import { groupOf, groupTitle, tabsIn, type TabPlace } from './tabGroups'
+import { lastClosed, tabLabel, type TabList, type TabStatus } from './tabList'
+import { GroupMenu, TabMenu, type MenuPoint } from './TabMenu'
+import type { GroupActions } from './useReviewTabs'
 
 interface Props {
   list: TabList
   activeId: number | null
   onClose: (reviewId: number) => void
   onReopen: () => void
-  onDrop: (dragged: DraggedTab, index: number) => void
+  onDrop: (dragged: Dragged, place: TabPlace) => void
+  groups: GroupActions
   dropping?: boolean
-}
-
-function tabLabel(tab: ReviewTab): string {
-  return tab.label || `Review ${String(tab.reviewId)}`
 }
 
 function isPlainClick(event: MouseEvent): boolean {
@@ -78,27 +79,32 @@ function ReopenIcon() {
   )
 }
 
-function tabClass(active: boolean, index: number, dropAt: number | null, count: number): string {
-  return [
-    'review-tab',
-    active ? 'active' : '',
-    dropAt === index ? 'drop-before' : '',
-    dropAt === count && index === count - 1 ? 'drop-after' : '',
-  ].filter(Boolean).join(' ')
+function dropClass(slot: DropSlot | null, item: number): string {
+  if (slot?.item !== item) {
+    return ''
+  }
+  return `drop-${slot.side}${slot.place.group === null ? '' : ' drop-in-group'}`
 }
 
-export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, dropping = false }: Props) {
+function classes(...names: string[]): string {
+  return names.filter(Boolean).join(' ')
+}
+
+type OpenMenu = { point: MenuPoint } & ({ reviewId: number } | { groupId: string })
+
+export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, groups, dropping = false }: Props) {
   const reopenable = lastClosed(list)
   const strip = useRef<HTMLUListElement>(null)
-  const [dropAt, setDropAt] = useState<number | null>(null)
-  const count = list.tabs.length
+  const [slot, setSlot] = useState<DropSlot | null>(null)
+  const [menu, setMenu] = useState<OpenMenu | null>(null)
+  const items = barItems(list)
+  const menuTab = menu && 'reviewId' in menu ? list.tabs.find((tab) => tab.reviewId === menu.reviewId) : undefined
+  const menuGroup = menu && 'groupId' in menu ? groupOf(list, menu.groupId) : undefined
+  const closeMenu = () => { setMenu(null) }
 
-  const indexAt = (x: number) => {
-    const items = strip.current ? Array.from(strip.current.children) : []
-    return dropIndex(items.map((item) => {
-      const box = item.getBoundingClientRect()
-      return box.left + box.width / 2
-    }), x)
+  const slotAt = (event: DragEvent) => {
+    const spans = strip.current ? Array.from(strip.current.children, (item) => item.getBoundingClientRect()) : []
+    return dropSlot(items, spans, event.clientX, carriesGroup(event.dataTransfer))
   }
 
   const dragOver = (event: DragEvent) => {
@@ -107,84 +113,139 @@ export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, dropping
     }
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
-    setDropAt(indexAt(event.clientX))
+    setSlot(slotAt(event))
   }
 
   const drop = (event: DragEvent) => {
-    setDropAt(null)
+    setSlot(null)
     if (!carriesTab(event.dataTransfer)) {
       return
     }
     event.preventDefault()
-    const dragged = readDraggedTab(event.dataTransfer)
+    const dragged = readDragged(event.dataTransfer)
     if (dragged) {
-      onDrop(dragged, indexAt(event.clientX))
+      onDrop(dragged, slotAt(event)?.place ?? { index: 0, group: null })
     }
+  }
+
+  const endDrag = () => {
+    endTabDrag()
+    setSlot(null)
+  }
+
+  const groupLabel = ({ group, count }: GroupItem, position: number) => {
+    const title = groupTitle(list, group)
+    const details = `${title}, ${plural(count, 'tab')}`
+    return (
+      <li
+        key={group.id}
+        className={classes('review-tab-group', `group-${group.color}`, group.collapsed ? 'collapsed' : '', dropClass(slot, position))}
+        draggable
+        onDragStart={(event) => { startGroupDrag(event.dataTransfer, group, tabsIn(list, group.id)) }}
+        onDragEnd={endDrag}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ groupId: group.id, point: { x: event.clientX, y: event.clientY } })
+        }}
+      >
+        <button
+          type="button"
+          aria-expanded={!group.collapsed}
+          aria-label={`Group ${details}`}
+          title={details}
+          onClick={() => { groups.change(group.id, { collapsed: !group.collapsed }) }}
+        >
+          {group.name}
+        </button>
+      </li>
+    )
+  }
+
+  const reviewTab = ({ tab, group }: TabItem, position: number) => {
+    const active = tab.reviewId === activeId
+    const label = tabLabel(tab)
+    return (
+      <li
+        key={tab.reviewId}
+        className={classes('review-tab', active ? 'active' : '', group ? `grouped group-${group.color}` : '', dropClass(slot, position))}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ reviewId: tab.reviewId, point: { x: event.clientX, y: event.clientY } })
+        }}
+      >
+        <a
+          href={reviewPath(tab.reviewId)}
+          aria-current={active ? 'page' : undefined}
+          title={label}
+          onDragStart={(event) => { startTabDrag(event.dataTransfer, tab) }}
+          onDragEnd={endDrag}
+          onClick={(event) => {
+            if (isPlainClick(event)) {
+              event.preventDefault()
+              if (!active) {
+                navigate(reviewPath(tab.reviewId))
+              }
+            }
+          }}
+          onAuxClick={(event) => {
+            if (event.button === 1) {
+              event.preventDefault()
+              onClose(tab.reviewId)
+            }
+          }}
+        >
+          {label}
+        </a>
+        {tab.status && <TabMarks status={tab.status} />}
+        <IconButton className="review-tab-close" label={`Close ${label}`} icon={<CloseIcon />} onClick={() => { onClose(tab.reviewId) }} />
+        {tab.status && (
+          <CourseStrip
+            counts={tab.status.counts}
+            percent={progressPercent(tab.status)}
+            label={`Progress of ${label}`}
+            line
+          />
+        )}
+      </li>
+    )
   }
 
   return (
     <nav
-      className={dropping || dropAt !== null ? 'review-tabs dropping' : 'review-tabs'}
+      className={dropping || slot !== null ? 'review-tabs dropping' : 'review-tabs'}
       aria-label="Open reviews"
       onDragOver={dragOver}
       onDragLeave={(event) => {
         if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
-          setDropAt(null)
+          setSlot(null)
         }
       }}
       onDrop={drop}
     >
       <ul ref={strip}>
-        {list.tabs.map((tab, index) => {
-          const active = tab.reviewId === activeId
-          const label = tabLabel(tab)
-          return (
-            <li key={tab.reviewId} className={tabClass(active, index, dropAt, count)}>
-              <a
-                href={reviewPath(tab.reviewId)}
-                aria-current={active ? 'page' : undefined}
-                title={label}
-                onDragStart={(event) => { startTabDrag(event.dataTransfer, tab) }}
-                onDragEnd={() => {
-                  endTabDrag()
-                  setDropAt(null)
-                }}
-                onClick={(event) => {
-                  if (isPlainClick(event)) {
-                    event.preventDefault()
-                    if (!active) {
-                      navigate(reviewPath(tab.reviewId))
-                    }
-                  }
-                }}
-                onAuxClick={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault()
-                    onClose(tab.reviewId)
-                  }
-                }}
-              >
-                {label}
-              </a>
-              {tab.status && <TabMarks status={tab.status} />}
-              <IconButton className="review-tab-close" label={`Close ${label}`} icon={<CloseIcon />} onClick={() => { onClose(tab.reviewId) }} />
-              {tab.status && (
-                <CourseStrip
-                  counts={tab.status.counts}
-                  percent={progressPercent(tab.status)}
-                  label={`Progress of ${label}`}
-                  line
-                />
-              )}
-            </li>
-          )
-        })}
+        {items.map((item, position) => (item.kind === 'group' ? groupLabel(item, position) : reviewTab(item, position)))}
       </ul>
       <Link to="/" className="review-tab-new" label="Home page">
         <NewTabIcon />
       </Link>
       {reopenable && (
         <IconButton className="review-tab-reopen" label="Reopen closed tab" description={tabLabel(reopenable)} icon={<ReopenIcon />} onClick={onReopen} />
+      )}
+      {menu && menuTab && (
+        <TabMenu
+          key={menuTab.reviewId}
+          list={list}
+          tab={menuTab}
+          label={tabLabel(menuTab)}
+          point={menu.point}
+          actions={groups}
+          onGroupCreated={(groupId) => { setMenu({ groupId, point: menu.point }) }}
+          onCloseTab={() => { onClose(menuTab.reviewId) }}
+          onClose={closeMenu}
+        />
+      )}
+      {menu && menuGroup && (
+        <GroupMenu key={menuGroup.id} group={menuGroup} title={groupTitle(list, menuGroup)} point={menu.point} actions={groups} onClose={closeMenu} />
       )}
     </nav>
   )

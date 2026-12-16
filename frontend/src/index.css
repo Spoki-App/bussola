@@ -442,8 +442,8 @@ textarea {
   background: var(--bg-subtle);
 }
 
-.review-tab.drop-before::before,
-.review-tab.drop-after::after {
+.review-tabs li.drop-before::before,
+.review-tabs li.drop-after::after {
   position: absolute;
   top: 3px;
   bottom: 3px;
@@ -453,12 +453,169 @@ textarea {
   content: '';
 }
 
-.review-tab.drop-before::before {
+.review-tabs li.drop-before::before {
   left: -1px;
 }
 
-.review-tab.drop-after::after {
+.review-tabs li.drop-after::after {
   right: -1px;
+}
+
+.review-tabs li.drop-in-group::before,
+.review-tabs li.drop-in-group::after {
+  background: var(--group-color);
+}
+
+.group-grey { --group-color: light-dark(#5f6368, #dadce0); --group-ink: light-dark(#ffffff, #202124); }
+.group-blue { --group-color: light-dark(#1a73e8, #8ab4f8); --group-ink: light-dark(#ffffff, #202124); }
+.group-red { --group-color: light-dark(#d93025, #f28b82); --group-ink: light-dark(#ffffff, #202124); }
+.group-yellow { --group-color: light-dark(#f9ab00, #fdd663); --group-ink: #202124; }
+.group-green { --group-color: light-dark(#188038, #81c995); --group-ink: light-dark(#ffffff, #202124); }
+.group-pink { --group-color: light-dark(#d01884, #ff8bcb); --group-ink: light-dark(#ffffff, #202124); }
+.group-purple { --group-color: light-dark(#9334e6, #c58af9); --group-ink: light-dark(#ffffff, #202124); }
+.group-cyan { --group-color: light-dark(#007b83, #78d9ec); --group-ink: light-dark(#ffffff, #202124); }
+.group-orange { --group-color: light-dark(#fa903e, #fcad70); --group-ink: #202124; }
+
+.review-tab-group {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.review-tab-group button {
+  min-width: 18px;
+  max-width: 160px;
+  min-height: 18px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--group-color);
+  color: var(--group-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-tab-group button:empty {
+  padding: 0;
+  border-radius: 50%;
+}
+
+.review-tab-group button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--group-color) 85%, var(--text));
+}
+
+.review-tab.grouped {
+  border-color: color-mix(in srgb, var(--group-color) 45%, var(--border));
+  box-shadow: inset 0 2px 0 var(--group-color);
+}
+
+.review-tab.grouped.active {
+  box-shadow: inset 0 2px 0 var(--group-color), var(--shadow-lift);
+}
+
+.tab-menu {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: 240px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-box);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-dialog);
+}
+
+.tab-menu::backdrop {
+  background: transparent;
+}
+
+.tab-menu-content {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+}
+
+.tab-menu-content > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+
+.tab-menu-content > button:hover:not(:disabled),
+.tab-menu-content > button:focus-visible {
+  background: var(--bg-sunken);
+}
+
+.tab-menu-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-menu-content > hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.tab-menu-content > input {
+  margin: 2px;
+}
+
+.tab-group-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--group-color);
+}
+
+.tab-group-colors {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 8px 4px 4px;
+  border: 0;
+}
+
+.tab-group-colors input {
+  flex: none;
+  width: 18px;
+  min-width: 0;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--group-color);
+  appearance: none;
+  cursor: pointer;
+}
+
+.tab-group-colors input:checked {
+  outline: 2px solid var(--group-color);
+  outline-offset: 2px;
+}
+
+.tab-group-colors input:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
 }
 
 .review-tabs.dropping {

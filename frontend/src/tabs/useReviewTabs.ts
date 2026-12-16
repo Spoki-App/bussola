@@ -7,12 +7,21 @@ import { navigate, reviewPath } from '../navigation'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { dropReviewCaches } from './reviewCache'
 import { useScrollMemory } from './scrollMemory'
-import { TAB_CHANNEL, announceMovedTab, parseMovedTab, windowId, type DraggedTab } from './tabDrag'
+import { TAB_CHANNEL, announceMovedTabs, endTabDrag, parseMovedTabs, randomId, windowId, type Dragged } from './tabDrag'
 import { tabStatus, useTabChecks } from './tabChecks'
+import { tabsIn, type GroupChange, type TabPlace } from './tabGroups'
 import { hasTab, neighbourOf, steppedTab, touched, warmReviews } from './tabList'
 import { reviewTabs, useTabList, type TabStore } from './tabStore'
 
 export const WARM_TABS = 2
+
+export interface GroupActions {
+  create: (reviewId: number) => string
+  assign: (reviewId: number, groupId: string | null) => void
+  change: (groupId: string, change: GroupChange) => void
+  ungroup: (groupId: string) => void
+  close: (groupId: string) => void
+}
 
 export function useReviewTabs(activeId: number | null, inApp: boolean, store: TabStore = reviewTabs) {
   const list = useTabList(store)
@@ -35,9 +44,9 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
   }, [activeId, openKey, client])
 
   const leave = useCallback(
-    (reviewId: number, remove: (reviewId: number) => void) => {
-      const next = reviewId === activeId ? neighbourOf(store.list(), reviewId) : undefined
-      remove(reviewId)
+    (reviewIds: readonly number[], remove: () => void) => {
+      const next = activeId !== null && reviewIds.includes(activeId) ? neighbourOf(store.list(), activeId, reviewIds) : undefined
+      remove()
       if (next !== undefined) {
         navigate(next === null ? '/' : reviewPath(next))
       }
@@ -45,7 +54,7 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
     [activeId, store],
   )
 
-  const close = useCallback((reviewId: number) => { leave(reviewId, store.close) }, [leave, store])
+  const close = useCallback((reviewId: number) => { leave([reviewId], () => { store.close(reviewId) }) }, [leave, store])
 
   useTabChecks(inApp, activeId, store)
 
@@ -60,23 +69,30 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
     }
     const channel = new BroadcastChannel(TAB_CHANNEL)
     channel.onmessage = (event: MessageEvent) => {
-      const moved = parseMovedTab(event.data)
+      const moved = parseMovedTabs(event.data)
       if (moved?.source === windowId) {
-        leaveMoved.current(moved.reviewId, store.release)
+        endTabDrag()
+        leaveMoved.current(moved.reviewIds, () => { store.release(moved.reviewIds) })
       }
     }
     return () => { channel.close() }
   }, [inApp, store])
 
   const drop = useCallback(
-    (dragged: DraggedTab, index: number) => {
-      store.place(dragged.tab, index)
+    (dragged: Dragged, place: TabPlace) => {
+      const tabs = 'tab' in dragged ? [dragged.tab] : dragged.tabs
+      if ('tab' in dragged) {
+        store.place(dragged.tab, place)
+      } else {
+        store.placeGroup(dragged.group, dragged.tabs, place.index)
+      }
       if (dragged.source === windowId) {
         return
       }
-      announceMovedTab({ reviewId: dragged.tab.reviewId, source: dragged.source })
-      if (dragged.tab.reviewId !== activeId) {
-        navigate(reviewPath(dragged.tab.reviewId))
+      announceMovedTabs({ reviewIds: tabs.map((tab) => tab.reviewId), source: dragged.source })
+      const hidden = 'group' in dragged && dragged.group.collapsed
+      if (!hidden && !tabs.some((tab) => tab.reviewId === activeId)) {
+        navigate(reviewPath(tabs[0].reviewId))
       }
     },
     [activeId, store],
@@ -99,7 +115,29 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
     [activeId, store],
   )
 
-  return { list, close, reopen, step, drop }
+  const groups = useMemo((): GroupActions => {
+    const leaveGroup = (groupId: string, remove: () => void) => { leave(tabsIn(store.list(), groupId).map((tab) => tab.reviewId), remove) }
+    return {
+      create: (reviewId) => {
+        const groupId = randomId()
+        store.startGroup(reviewId, groupId)
+        return groupId
+      },
+      assign: store.assign,
+      change: (groupId, change) => {
+        const apply = () => { store.changeGroup(groupId, change) }
+        if (change.collapsed) {
+          leaveGroup(groupId, apply)
+        } else {
+          apply()
+        }
+      },
+      ungroup: store.ungroup,
+      close: (groupId) => { leaveGroup(groupId, () => { store.closeGroup(groupId) }) },
+    }
+  }, [leave, store])
+
+  return { list, close, reopen, step, drop, groups }
 }
 
 export function useReviewTab(reviewId: number, review: ReviewDetail | undefined, restoreScroll: boolean, store: TabStore = reviewTabs) {

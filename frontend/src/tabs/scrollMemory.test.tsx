@@ -55,7 +55,7 @@ describe('scroll memory', () => {
   })
 
   it('waits for the unit to be listed, then stops at the first move of the user', async () => {
-    const store = createTabStore(() => ({ tabs: [{ reviewId: 3, label: '' }], closed: [] }), () => undefined)
+    const store = createTabStore(() => ({ tabs: [{ reviewId: 3, label: '' }], closed: [], groups: [] }), () => undefined)
     store.remember(3, { anchor: { unitId: 5, offset: 100 } })
     renderHook(() => { useScrollMemory(3, store, true) })
 
@@ -74,7 +74,7 @@ describe('scroll memory', () => {
   })
 
   it('records where the user scrolls to', async () => {
-    const store = createTabStore(() => ({ tabs: [{ reviewId: 3, label: '' }], closed: [] }), () => undefined)
+    const store = createTabStore(() => ({ tabs: [{ reviewId: 3, label: '' }], closed: [], groups: [] }), () => undefined)
     const card = placeUnit(7, () => 600 - scrollY)
     document.elementFromPoint = () => card
     renderHook(() => { useScrollMemory(3, store, true) })
