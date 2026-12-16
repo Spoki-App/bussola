@@ -4,7 +4,7 @@ import { getJson, postJson, putJson } from './client'
 import { invalidate, keys, useInvalidatingMutation } from './hooks'
 import { mentionsKey } from './mentions'
 import { threadsKey } from './threads'
-import type { ConversationSync, ForgeOverview, MergeOptions, MergeRequest, MergeResult, ReviewEvent, ReviewSubmitResult, SyncResult } from './types'
+import type { ConversationSync, ForgeOverview, MergeOptions, MergeRequest, MergeResult, RefreshResult, ReviewEvent, ReviewSubmitResult, SyncResult } from './types'
 
 const forgeKey = (reviewId: number) => ['forge', reviewId] as const
 const githubSyncKey = (reviewId: number) => ['github-sync', reviewId] as const
@@ -27,8 +27,14 @@ export function useLinkPullRequest(reviewId: number) {
   })
 }
 
+const syncedKeys = (reviewId: number) => [keys.units(reviewId), keys.review(reviewId), threadsKey(reviewId), forgeKey(reviewId)]
+
+export function useReceive(reviewId: number) {
+  return useInvalidatingMutation(syncedKeys(reviewId), () => postJson<RefreshResult>(`/reviews/${String(reviewId)}/refresh`, { fetch: true }))
+}
+
 export function useSync(reviewId: number) {
-  return useInvalidatingMutation([keys.units(reviewId), keys.review(reviewId), threadsKey(reviewId), forgeKey(reviewId)], () =>
+  return useInvalidatingMutation(syncedKeys(reviewId), () =>
     postJson<SyncResult>(`/reviews/${String(reviewId)}/sync`),
   )
 }

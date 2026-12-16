@@ -18,6 +18,7 @@ from bussola.forge.base import (
     SubmittedReview,
 )
 from bussola.forge.heads import HeadMismatchError, head_mismatch
+from bussola.review.comment_checks import UnsentComment
 from bussola.review.context import ReviewContext
 from bussola.review.rows import Side
 from bussola.review.thread_types import ThreadScope
@@ -107,10 +108,13 @@ def build_plan(context: ReviewContext, adapter: ForgeAdapter, revision: Revision
 
 
 def pending_comment_count(context: ReviewContext, revision: Revision) -> int:
-    views = thread_views(context, revision)
-    comments = [comment for view in views for comment in view.comments if comment.deleted_at is None]
-    published = context.store.forge.published([comment.id for comment in comments])
-    return sum(1 for comment in comments if comment.id not in published or _is_edited(context, comment, published[comment.id]))
+    return len(unsent_comments(context, revision))
+
+
+def unsent_comments(context: ReviewContext, revision: Revision) -> list[UnsentComment]:
+    found = [UnsentComment(view, comment) for view in thread_views(context, revision) for comment in _live_comments(view)]
+    published = context.store.forge.published([unsent.comment.id for unsent in found])
+    return [unsent for unsent in found if unsent.comment.id not in published or _is_edited(context, unsent.comment, published[unsent.comment.id])]
 
 
 def render_comment(context: ReviewContext, comment: Comment) -> str:

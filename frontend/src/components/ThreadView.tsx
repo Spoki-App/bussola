@@ -4,11 +4,13 @@ import { describeError } from '../api/client'
 import { useDeleteComment, useDeleteThread, useEditComment, useReply, useSetThreadStatus } from '../api/threads'
 import type { Comment, Reviewer, Thread } from '../api/types'
 import { ErrorNote } from './Badges'
+import { CommentVerdictNote } from './CommentChecks'
 import { CopyLinkButton } from './CopyLinkButton'
 import { ExternalLink } from './ExternalLink'
 import { Composer } from './Composer'
 import { Markdown } from './Markdown'
 import { ReplyBox } from './ReplyBox'
+import { CommentChecksContext } from '../review/commentChecks'
 import { targetsThreadLines, threadElementId, useLinkedScroll, useLinkedTarget } from '../review/linkFocus'
 import { ReviewLinkContext } from '../review/reviewLink'
 import { plural } from '../review/text'
@@ -101,6 +103,7 @@ function AuthorName({ author }: { author: Reviewer }) {
 
 function CommentItem({ reviewId, comment }: { reviewId: number; comment: Comment }) {
   const [editing, setEditing] = useState(false)
+  const check = useContext(CommentChecksContext).get(comment.id)
   const edit = useEditComment(reviewId)
   const remove = useDeleteComment(reviewId)
   if (comment.deleted) {
@@ -142,6 +145,7 @@ function CommentItem({ reviewId, comment }: { reviewId: number; comment: Comment
       ) : (
         <Markdown text={comment.body} />
       )}
+      {check && !editing && <CommentVerdictNote check={check} />}
       {(edit.error ?? remove.error) && <ErrorNote message={describeError(edit.error ?? remove.error)} />}
     </div>
   )

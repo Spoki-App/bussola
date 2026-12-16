@@ -6,6 +6,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Added
 
+- When a pull request gets new commits while you have comments not sent yet, **Get new commits without sending** brings in the commits and the comments of GitHub and keeps yours. The review then says how many of them were written before the latest commits, and **Check with AI** asks the AI provider whether each one is still relevant, addressed by the new code or unclear, with a short reason shown in the header and next to the comment. It changes and sends no comment ([#220](https://github.com/Spoki-App/bussola/issues/220)).
 - Drag a tab from the top bar of one window to the top bar of another to move it there, at the place you drop it. The window it left closes it without listing it under **Reopen closed tab**, and a window with no tabs takes a tab dropped anywhere in it. Dragging a tab along the bar of its own window changes its place ([#214](https://github.com/Spoki-App/bussola/issues/214)).
 
 ### Fixed

@@ -1,6 +1,6 @@
 from typing import Any
 
-from tests.apiclient import ApiClient, Json
+from tests.apiclient import ApiClient, Json, comment_on
 from tests.forge.conftest import FIRST, SECOND, GitHubSandbox
 
 STAMP = "2026-10-28T10:00:00Z"
@@ -170,6 +170,27 @@ def test_sync_reports_new_commits_without_fetching_them(api: ApiClient, github: 
 
     assert sync(api, review)["new_commits"] is True
     assert api.call("GET", f"/reviews/{review}")["latest_revision"]["number"] == 1
+
+
+def test_new_commits_and_comments_can_be_received_without_sending_mine(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [])
+    review = start_review(api)
+    sent = comment_on(api, review, "app.py::total", 1, "Sent")["comments"][0]["id"]
+    api.call("POST", f"/reviews/{review}/sync")
+    kept = comment_on(api, review, "app.py::total", 1, "Kept")["comments"][0]["id"]
+    github.open_pull_request({"app.py": SECOND})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
+    github.fake_gh.clear_log()
+
+    received = api.call("POST", f"/reviews/{review}/refresh", body={"fetch": True})
+
+    assert (received["created"], received["warning"]) == (True, None)
+    detail = api.call("GET", f"/reviews/{review}")
+    assert (detail["unsent_comments"], detail["comments_to_check"]) == (1, [kept])
+    assert sent not in detail["comments_to_check"]
+    assert "Why sum?" in [comment["body"] for thread in threads(api, review) for comment in thread["comments"]]
+    assert github.fake_gh.api_posts("/reviews") == []
 
 
 def test_sync_follows_comments_edited_on_github(api: ApiClient, github: GitHubSandbox) -> None:
