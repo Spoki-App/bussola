@@ -1,8 +1,8 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -84,7 +84,7 @@ class ReviewTools:
     ignore: tuple[str, ...]
     cancellation: Cancellation
 
-    def toolbox(self, on_call: Callable[[], None] | None = None) -> Toolbox:
+    def toolbox(self, on_call: Callable[[], None] | None = None, extra: Sequence[AiTool[Any]] = ()) -> Toolbox:
         return Toolbox(
             [
                 AiTool(
@@ -102,6 +102,7 @@ class ReviewTools:
                 AiTool("read_file", f"Lines of any file of the repository, numbered, at most {MAX_READ_LINES} at a time.", FileRange, self.read_file),
                 AiTool("search", f"Lines of the repository that contain an exact text, at most {MAX_SEARCH_RESULTS}.", TextSearch, self.search),
                 AiTool("unit_diff", "One changed unit of the pull request before and after the change, with line numbers.", UnitName, self.unit_diff),
+                *extra,
             ],
             MAX_TOOL_CALLS,
             on_call,
