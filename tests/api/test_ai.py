@@ -71,7 +71,7 @@ def test_a_missing_key_is_shown_as_a_problem(data_dir: Path, config_file: Path, 
 
     assert status["configured"] is True
     assert status["api_key_set"] is False
-    assert status["problem"] == "Set the ANTHROPIC_API_KEY environment variable"
+    assert status["problem"] == "Set the ANTHROPIC_API_KEY environment variable to your API key, then restart bussola"
 
 
 def test_an_invalid_configuration_turns_ai_off_with_the_reason(data_dir: Path, config_file: Path) -> None:
@@ -353,7 +353,7 @@ def test_a_feature_can_use_its_own_provider(data_dir: Path, config_file: Path, m
         "model": "claude-haiku-5-5",
         "api_key_env": "MY_KEY",
         "uses": {"label": "Anthropic API", "model": "claude-haiku-5-5", "endpoint": "https://api.anthropic.com"},
-        "problem": "Set the MY_KEY environment variable",
+        "problem": "Set the MY_KEY environment variable to your API key, then restart bussola",
     }
     assert saved["target"] == '["claude-code", null, null, {"review": ["anthropic", "claude-haiku-5-5", "https://api.anthropic.com"]}]'
 
@@ -365,7 +365,7 @@ def test_a_feature_on_the_general_provider_keeps_its_own_endpoint(data_dir: Path
     saved = api.put("/api/ai/operations/chat", json={"provider": "openai-compatible", "endpoint": "http://localhost:11434/v1"}).json()
 
     assert saved["operations"][3]["uses"] == {"label": "OpenAI-compatible endpoint", "model": None, "endpoint": "http://localhost:11434/v1"}
-    assert saved["operations"][3]["problem"] == "Set model in the [ai.operations.chat] section of your configuration"
+    assert saved["operations"][3]["problem"] == "Set model in the [ai.operations.chat] section of your configuration, or in Settings > AI"
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 STATE = Path(os.environ["FAKE_GH_STATE"])
@@ -172,12 +173,31 @@ def set_files_viewed(args, state):
     return {"data": {field: {"clientMutationId": None} for field in fields}}
 
 
+def listen(state):
+    if state.get("events_refused"):
+        fail(state["events_refused"])
+    events = STATE.with_name("gh-events.jsonl")
+    seen = len(events.read_text().splitlines()) if events.exists() else 0
+    sys.stderr.write("Listening for events.\nChanges made before this point are not reported; read the current state now.\n")
+    sys.stderr.flush()
+    parent = os.getppid()
+    while os.getppid() == parent:
+        lines = events.read_text().splitlines() if events.exists() else []
+        for line in lines[seen:]:
+            print(line, flush=True)
+        seen = len(lines)
+        time.sleep(0.02)
+
+
 def main():
     args = sys.argv[1:]
     state = json.loads(STATE.read_text())
     payload = json.loads(sys.stdin.read() or "null") if "--input" in args else None
     with LOG.open("a") as log:
         log.write(json.dumps({"args": args, "input": payload}) + "\n")
+    if args[:2] == ["event", "listen"]:
+        listen(state)
+        return
     if args[:2] == ["auth", "status"]:
         sys.exit(0 if state.get("authenticated", True) else 1)
     if args[:2] == ["api", "user"]:

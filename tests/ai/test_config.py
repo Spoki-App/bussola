@@ -146,7 +146,7 @@ def test_a_named_key_variable_that_is_not_set_is_reported_for_openai_compatible(
     monkeypatch.delenv("WORK_KEY", raising=False)
     settings = AiSettings(ProviderName.OPENAI_COMPATIBLE, "gpt", "https://api.example.com/v1", api_key_env="WORK_KEY")
 
-    with pytest.raises(AiNotConfiguredError, match="Set the WORK_KEY environment variable"):
+    with pytest.raises(AiNotConfiguredError, match="Set the WORK_KEY environment variable to your API key, then restart bussola"):
         build_provider(settings)
 
 

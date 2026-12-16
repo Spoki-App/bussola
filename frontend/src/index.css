@@ -350,6 +350,66 @@ button.icon-button {
   padding: 0 7px;
 }
 
+.disabled-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.disabled-reason > button:disabled {
+  pointer-events: none;
+}
+
+button.disabled-reason-marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0;
+  border-color: var(--warning);
+  border-radius: 50%;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+button.disabled-reason-marker:hover {
+  background: var(--warning-bg);
+}
+
+.disabled-reason-text {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.disabled-reason-text[hidden] {
+  display: none;
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -1154,6 +1214,47 @@ button.busy {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
+}
+
+.comment-checks-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.comment-checks .ai-review-findings li {
+  background: var(--bg);
+}
+
+.comment-verdict {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.comment-verdict .badge {
+  flex: none;
+}
+
+.comment-verdict p {
+  margin: 0;
+}
+
+.verdict-relevant {
+  --state: var(--amber);
+  --state-bg: var(--amber-bg);
+}
+
+.verdict-addressed {
+  --state: var(--sea);
+  --state-bg: var(--sea-bg);
+}
+
+.verdict-unclear {
+  --state: var(--muted);
+  --state-bg: var(--bg-subtle);
 }
 
 .ai-review-units li {

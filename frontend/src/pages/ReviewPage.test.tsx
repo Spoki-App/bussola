@@ -29,6 +29,7 @@ function reviewWithTitle(title: string): ReviewDetail {
     pull_request: { number: 34, title, url: null, author: null, state: 'OPEN', description: null },
     pull_request_review: true,
     unsent_comments: 0,
+    comments_to_check: [],
   }
 }
 
@@ -104,6 +105,32 @@ describe('ReviewPage window title', () => {
     unmount()
 
     expect(document.title).toBe('bussola')
+  })
+})
+
+describe('ReviewPage new commits with comments not sent yet', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('gets the new commits without sending the comments', async () => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url === '/api/reviews/3/refresh') {
+        return Promise.resolve(Response.json({ revision: { ...revision, number: 2 }, created: true, warning: null }))
+      }
+      if (url === '/api/reviews/3/forge/sync') {
+        return Promise.resolve(Response.json({ changes: 0, new_commits: true, state: 'OPEN' }))
+      }
+      return Promise.resolve(Response.json(url === '/api/reviews/3' ? { ...reviewWithTitle('feat: title'), unsent_comments: 2 } : []))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Get new commits without sending' }))
+
+    expect(await screen.findByText('New commits found: revision 2 recorded. Your comments were not sent.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/refresh', expect.objectContaining({ method: 'POST', body: JSON.stringify({ fetch: true }) }))
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/reviews/3/sync')
   })
 })
 

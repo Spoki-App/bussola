@@ -130,7 +130,7 @@ bussola reads and writes pull requests through your own GitHub CLI login. Open a
 4. Press **Sync** to send what you wrote; the button shows how many comments are waiting.
 5. Press **Submit review** to finish with a summary and **Comment**, **Approve** or **Request changes**, and **Merge** when the pull request is ready.
 
-bussola contacts GitHub only when you press one of these buttons, or every few minutes while a pull request review is open, to keep its comments in sync.
+bussola contacts GitHub only when you press one of these buttons, or while a pull request review is open, to keep its comments in sync: every few minutes, and as soon as GitHub announces a change where `gh event listen` is available.
 
 More in the guide: [Reviewing GitHub pull requests](GUIDE.md#reviewing-github-pull-requests), [Opening bussola:// links](GUIDE.md#opening-bussola-links), [Sending comments to GitHub](GUIDE.md#sending-comments-to-github).
 

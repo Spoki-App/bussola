@@ -4,6 +4,7 @@ from bussola.api.deps import ContextDep, ReviewerDep, repo_of, resolve_revision
 from bussola.api.schemas import LineLengthOut, RefreshIn, RefreshOut, ReviewDetailOut, ReviewerOut, SessionOut, SyncOut
 from bussola.api.state import app_state
 from bussola.api.views import publish_out, review_detail_out, revision_out
+from bussola.forge.exchange import exchange_lock
 from bussola.forge.review_sync import Refreshed, refresh_with_fetch, sync_and_publish
 from bussola.review.line_length import resolve_line_length
 from bussola.review.repos import open_repo
@@ -35,7 +36,8 @@ def line_length(context: ContextDep, revision_id: int | None = None) -> LineLeng
 def refresh(body: RefreshIn, context: ContextDep, request: Request) -> RefreshOut:
     git_repo = open_repo(repo_of(context))
     if body.fetch:
-        return _refresh_out(refresh_with_fetch(context, app_state(request).forge, git_repo))
+        with exchange_lock(context.review.id):
+            return _refresh_out(refresh_with_fetch(context, app_state(request).forge, git_repo))
     result = refresh_review(context.store, context.review, git_repo)
     context.store.commit()
     return _refresh_out(Refreshed(result))
@@ -43,7 +45,8 @@ def refresh(body: RefreshIn, context: ContextDep, request: Request) -> RefreshOu
 
 @router.post("/reviews/{review_id}/sync")
 def sync(context: ContextDep, request: Request) -> SyncOut:
-    outcome = sync_and_publish(context, app_state(request).forge, open_repo(repo_of(context)))
+    with exchange_lock(context.review.id):
+        outcome = sync_and_publish(context, app_state(request).forge, open_repo(repo_of(context)))
     published = publish_out(outcome.published) if outcome.published else None
     return SyncOut(
         refresh=_refresh_out(outcome.refreshed),

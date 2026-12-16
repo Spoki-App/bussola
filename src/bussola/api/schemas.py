@@ -7,6 +7,7 @@ from bussola.ai.config import AiOperationConfig
 from bussola.forge.base import BranchDeletion, MergeMethod, ReviewEvent
 from bussola.navigation.navigator import Origin, Resolver, TargetRole
 from bussola.review.ai_review import AiReviewPhase, RunStatus
+from bussola.review.comment_checks import CommentVerdict
 from bussola.review.descriptions import Impact
 from bussola.review.diffs import DiffMode
 from bussola.review.rows import LineChange, Side
@@ -100,6 +101,7 @@ class ReviewOut(BaseModel):
 
 class ReviewDetailOut(ReviewOut):
     unsent_comments: int = 0
+    comments_to_check: list[str] = []
 
 
 class LineLengthOut(BaseModel):
@@ -700,6 +702,21 @@ class UnitDescriptionOut(BaseModel):
 
 class RateImpactOut(BaseModel):
     rated: int
+    failed: int
+    cancelled: bool
+    error: str | None
+
+
+class CommentCheckOut(BaseModel):
+    comment_id: str
+    thread_id: str
+    verdict: CommentVerdict
+    reason: str
+
+
+class CommentChecksOut(BaseModel):
+    revision_id: int
+    checks: list[CommentCheckOut]
     failed: int
     cancelled: bool
     error: str | None

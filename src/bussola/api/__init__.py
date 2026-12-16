@@ -7,6 +7,7 @@ from bussola.api import (
     approvals,
     attachments,
     browser,
+    comment_checks,
     compare,
     descriptions,
     directories,
@@ -14,6 +15,7 @@ from bussola.api import (
     forge,
     health,
     navigation,
+    pull_events,
     pulls,
     repos,
     reviews,
@@ -36,6 +38,7 @@ def build_api_router() -> APIRouter:
         directories,
         editor_themes,
         pulls,
+        pull_events,
         reviews,
         units,
         compare,
@@ -46,6 +49,7 @@ def build_api_router() -> APIRouter:
         ai,
         descriptions,
         ai_review,
+        comment_checks,
         ai_chat,
     )
     for module in modules:
