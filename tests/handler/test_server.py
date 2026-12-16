@@ -32,6 +32,7 @@ from bussola.handler.server import (
     withdraw_server,
 )
 from bussola.handler.serving import PublishedServer
+from bussola.session_token import session_token
 
 TOKEN = "secret-token"
 
@@ -185,6 +186,17 @@ def test_open_starts_the_server_when_it_is_not_running(tmp_path: Path) -> None:
     [started] = servers.started
     assert (started.host, started.port) == ("127.0.0.1", 8765)
     assert servers.opened == [f"http://127.0.0.1:8765/?token={started.token}"] == [url]
+
+
+def test_a_server_started_by_a_link_keeps_the_session_token_of_earlier_ones(tmp_path: Path) -> None:
+    servers = FakeServers()
+
+    servers.launcher(tmp_path).open("bussola://")
+    servers.healthy.clear()
+    servers.launcher(tmp_path).open("bussola://")
+
+    first, second = servers.started
+    assert first.token == second.token == session_token(tmp_path)
 
 
 def test_open_finds_a_server_published_while_it_waits(tmp_path: Path) -> None:

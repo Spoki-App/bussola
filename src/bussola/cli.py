@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from bussola.access import TOKEN_ENV, allowed_hosts_for, is_local_host, new_token
+from bussola.access import TOKEN_ENV, allowed_hosts_for, is_local_host
 from bussola.ai.config import default_config_file
 from bussola.config import APP_NAME, DEFAULT_HOST, DEFAULT_PORT, AppSettings, default_data_dir, load_repo_config
 from bussola.errors import DomainError
@@ -20,6 +20,7 @@ from bussola.handler.server import ServerAddress
 from bussola.handler.serving import run_published
 from bussola.identity import GitConfigIdentity
 from bussola.review.refs import NoBaseBranchError, default_base_ref
+from bussola.session_token import session_token
 
 if TYPE_CHECKING:
     from bussola.review.context import ReviewContext
@@ -71,10 +72,11 @@ def serve(
     if not is_local_host(host):
         typer.secho(f"warning: listening on {host} exposes your repositories to other machines on the network", fg=typer.colors.YELLOW, err=True)
     identity_dir = repo or Path.cwd()
-    token = os.environ.pop(TOKEN_ENV, None) or new_token()
+    data_dir = default_data_dir().resolve()
+    token = os.environ.pop(TOKEN_ENV, None) or session_token(data_dir)
     config_file = default_config_file()
     settings = AppSettings(
-        data_dir=default_data_dir().resolve(),
+        data_dir=data_dir,
         identity_dir=identity_dir,
         token=token,
         allowed_hosts=allowed_hosts_for(host, port),
@@ -134,6 +136,13 @@ def install_handler() -> None:
 def uninstall_handler() -> None:
     """Remove the bussola:// link registration."""
     _apply_registration(lambda handler: handler.uninstall, "bussola:// links are no longer registered")
+
+
+@app.command("new-token")
+def renew_session_token() -> None:
+    """Make a new session token, which signs every browser out."""
+    session_token(default_data_dir().resolve(), renew=True)
+    typer.echo("A new session token is saved. Restart bussola to use it, then open the link that `bussola serve` prints.")
 
 
 def _apply_registration(steps: Callable[[registration.Registration], Sequence[registration.Step]], done: str, on_failure: str = "") -> None:

@@ -3,6 +3,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { OpenPullRequestRoute } from './OpenPullRequestRoute'
 import { ReviewRoute } from './ReviewRoute'
 import { SettingsButton } from './components/SettingsDialog'
+import { SignedOutNotice } from './components/SignedOutNotice'
 import { UpdateNotice } from './components/UpdateNotice'
 import { HomePage } from './pages/HomePage'
 import { Link } from './Link'
@@ -41,6 +42,7 @@ export default function App() {
         {me.data && <span className="who" title={me.data.email}>{me.data.name}</span>}
         <SettingsButton />
       </header>
+      <SignedOutNotice />
       <UpdateNotice />
       {reviewId !== null ? (
         <ReviewRoute key={reviewId} reviewId={reviewId} />

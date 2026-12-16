@@ -22,11 +22,12 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from bussola.access import API_PATH_PREFIX, INVALID_TOKEN_CODE, TOKEN_ENV, TOKEN_QUERY, host_port, is_ipv6_host, is_local_host, new_token, token_cookie
+from bussola.access import API_PATH_PREFIX, INVALID_TOKEN_CODE, TOKEN_ENV, TOKEN_QUERY, host_port, is_ipv6_host, is_local_host, token_cookie
 from bussola.config import APP_NAME, DATA_DIR_ENV, DEFAULT_HOST, DEFAULT_PORT
 from bussola.errors import DomainError
 from bussola.handler.chrome_app import open_url
 from bussola.handler.links import BUSSOLA_MODULE, browser_path, parse_link
+from bussola.session_token import session_token
 
 SERVERS_DIR = "servers"
 LINK_LOG_FILE = "open-link.log"
@@ -253,8 +254,9 @@ class Launcher:
             found = self._first_ready(states) or (self._wait_for_silent(pool, silent) if silent else None)
             if found is not None:
                 return found
+            token = session_token(self.data_dir)
             for port in (DEFAULT_PORT, *[None] * FREE_PORT_ATTEMPTS):
-                address = ServerAddress(DEFAULT_HOST, port or free_port(DEFAULT_HOST), new_token())
+                address = ServerAddress(DEFAULT_HOST, port or free_port(DEFAULT_HOST), token)
                 process = self.start(address, self._server_environment()) if self.port_free(address.host, address.port) else None
                 found = self._wait_for_server(pool, address, process, set(silent))
                 if found is not None:

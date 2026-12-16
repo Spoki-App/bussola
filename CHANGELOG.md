@@ -4,6 +4,11 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- Reopening bussola after a restart no longer leaves it on "Not authorized". `bussola serve` and the server a `bussola://` link starts keep the session token in `session-token` in the data folder (readable only by you), so the browser and the installed app stay signed in across restarts, and the session cookie is renewed each time you open bussola, so it no longer runs out after 30 days of use. `bussola new-token` makes a new token, which signs every browser out once bussola restarts. A `bussola://` link opened in a window that is already open now signs that window in too.
+- A window that is signed out shows a bar at the top with the steps to sign in again, also without the output of `bussola serve` (`bussola open-link bussola://`) and when bussola is not running. It goes away by itself once the browser is signed in, and the page loads again without losing what you typed. Refusals that have nothing to do with the session, such as revoking someone else's approval, show their own reason instead of "Not authorized".
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

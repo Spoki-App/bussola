@@ -336,7 +336,7 @@ def test_completes_no_branches_outside_a_repository(tmp_path: Path, monkeypatch:
 
 
 def test_completes_commands_and_options() -> None:
-    assert _complete("bussola ") == ["serve", "open-link", "install-handler", "uninstall-handler", "status", "refresh"]
+    assert _complete("bussola ") == ["serve", "open-link", "install-handler", "uninstall-handler", "new-token", "status", "refresh"]
     assert _complete("bussola refresh --") == ["--base", "--repo", "--fetch", "--help"]
 
 
@@ -357,3 +357,25 @@ def test_completion_loads_none_of_the_review_storage_or_web_modules(git_repo: Gi
     result = subprocess.run([sys.executable, "-P", "-c", script], cwd=git_repo.root, env=env, capture_output=True, text=True, check=False)
 
     assert result.stdout.split() == ["main", "[]"], result.stderr
+
+
+def test_serve_keeps_the_session_token_across_restarts_until_a_new_one_is_made(git_repo: GitFixture, data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    git_repo.commit({"a.txt": "a\n"})
+    published: list[server.ServerAddress] = []
+
+    def run(_application: FastAPI, _data_dir: Path, address: server.ServerAddress, _restarter: object = None) -> None:
+        published.append(address)
+
+    monkeypatch.delenv("BUSSOLA_TOKEN", raising=False)
+    monkeypatch.setattr("bussola.cli.run_published", run)
+    serve = ["serve", "--no-open", "--no-register", "--repo", str(git_repo.root)]
+
+    results = [runner.invoke(app, serve), runner.invoke(app, serve), runner.invoke(app, ["new-token"]), runner.invoke(app, serve)]
+
+    assert all(result.exit_code == 0 for result in results), [result.output for result in results]
+    first, restarted, renewed = (address.token for address in published)
+    assert first == restarted
+    assert f"?token={first}" in results[1].output
+    assert "Restart bussola" in results[2].output
+    assert renewed != first
+    assert renewed == (data_dir / "session-token").read_text()
