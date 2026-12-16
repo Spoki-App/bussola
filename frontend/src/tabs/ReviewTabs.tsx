@@ -1,10 +1,13 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react'
 
+import { CourseStrip } from '../components/Badges'
 import { Icon, IconButton } from '../components/IconButton'
 import { Link } from '../Link'
 import { navigate, reviewPath } from '../navigation'
 import { carriesTab, dropIndex, endTabDrag, readDraggedTab, startTabDrag, type DraggedTab } from './tabDrag'
-import { lastClosed, type ReviewTab, type TabList } from './tabList'
+import { progressPercent } from '../review/logic'
+import { plural } from '../review/text'
+import { lastClosed, type ReviewTab, type TabList, type TabStatus } from './tabList'
 
 interface Props {
   list: TabList
@@ -21,6 +24,34 @@ function tabLabel(tab: ReviewTab): string {
 
 function isPlainClick(event: MouseEvent): boolean {
   return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+}
+
+function syncNote(status: TabStatus): string | null {
+  const reasons = [status.toSend > 0 ? `${plural(status.toSend, 'comment')} to send` : '', status.newCommits ? 'new commits on GitHub' : ''].filter(Boolean)
+  return reasons.length > 0 ? `Needs a sync: ${reasons.join(', ')}` : null
+}
+
+function TabMarks({ status }: { status: TabStatus }) {
+  const threads = status.openThreads > 0 ? plural(status.openThreads, 'open thread') : null
+  const sync = syncNote(status)
+  return (
+    <>
+      {threads && (
+        <span className="review-tab-mark threads" role="img" aria-label={threads} title={threads}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z" />
+          </svg>
+        </span>
+      )}
+      {sync && (
+        <span className="review-tab-mark sync" role="img" aria-label={sync} title={sync}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M12.5 6.5A4.7 4.7 0 0 0 4 5M3.5 9.5A4.7 4.7 0 0 0 12 11M4 2.5V5h2.5M12 13.5V11H9.5" />
+          </svg>
+        </span>
+      )}
+    </>
+  )
 }
 
 function CloseIcon() {
@@ -135,7 +166,16 @@ export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, dropping
               >
                 {label}
               </a>
+              {tab.status && <TabMarks status={tab.status} />}
               <IconButton className="review-tab-close" label={`Close ${label}`} icon={<CloseIcon />} onClick={() => { onClose(tab.reviewId) }} />
+              {tab.status && (
+                <CourseStrip
+                  counts={tab.status.counts}
+                  percent={progressPercent(tab.status)}
+                  label={`Progress of ${label}`}
+                  line
+                />
+              )}
             </li>
           )
         })}

@@ -1,8 +1,20 @@
+import type { UnitState } from '../api/types'
+import { STATE_ORDER } from '../review/logic'
 import { isRecord } from '../settings/storage'
+
+export interface TabStatus {
+  counts: Record<UnitState, number>
+  approved: number
+  total: number
+  openThreads: number
+  toSend: number
+  newCommits: boolean
+}
 
 export interface ReviewTab {
   reviewId: number
   label: string
+  status?: TabStatus
 }
 
 export interface TabList {
@@ -48,7 +60,7 @@ export function withTabAt(list: TabList, tab: ReviewTab, index: number): TabList
   if (from === at) {
     return list
   }
-  const placed = from >= 0 ? list.tabs[from] : { reviewId: tab.reviewId, label: tab.label.slice(0, MAX_LABEL_LENGTH) }
+  const placed = from >= 0 ? list.tabs[from] : { ...tab, label: tab.label.slice(0, MAX_LABEL_LENGTH) }
   return {
     tabs: [...others.slice(0, at), placed, ...others.slice(at)],
     closed: list.closed.filter((closed) => closed.reviewId !== tab.reviewId),
@@ -65,6 +77,25 @@ export function withLabel(list: TabList, reviewId: number, label: string): TabLi
     return list
   }
   return { ...list, tabs: list.tabs.map((tab) => (tab.reviewId === reviewId ? { ...tab, label: short } : tab)) }
+}
+
+function sameStatus(first: TabStatus | undefined, second: TabStatus): boolean {
+  return (
+    first !== undefined &&
+    first.approved === second.approved &&
+    first.total === second.total &&
+    first.openThreads === second.openThreads &&
+    first.toSend === second.toSend &&
+    first.newCommits === second.newCommits &&
+    STATE_ORDER.every((state) => first.counts[state] === second.counts[state])
+  )
+}
+
+export function withStatus(list: TabList, reviewId: number, status: TabStatus): TabList {
+  if (!list.tabs.some((tab) => tab.reviewId === reviewId && !sameStatus(tab.status, status))) {
+    return list
+  }
+  return { ...list, tabs: list.tabs.map((tab) => (tab.reviewId === reviewId ? { ...tab, status } : tab)) }
 }
 
 export function lastClosed(list: TabList): ReviewTab | undefined {
@@ -106,11 +137,35 @@ export function warmReviews(recent: readonly number[], open: ReadonlySet<number>
   return kept
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function parseStatus(value: unknown): TabStatus | undefined {
+  if (!isRecord(value) || !isRecord(value.counts)) {
+    return undefined
+  }
+  const { counts } = value
+  if (!STATE_ORDER.every((state) => isCount(counts[state])) || !isCount(value.approved) || !isCount(value.total) || !isCount(value.openThreads) || !isCount(value.toSend) || typeof value.newCommits !== 'boolean') {
+    return undefined
+  }
+  return {
+    counts: Object.fromEntries(STATE_ORDER.map((state) => [state, counts[state]])) as Record<UnitState, number>,
+    approved: value.approved,
+    total: value.total,
+    openThreads: value.openThreads,
+    toSend: value.toSend,
+    newCommits: value.newCommits,
+  }
+}
+
 export function parseTab(value: unknown): ReviewTab | null {
   if (!isRecord(value) || typeof value.reviewId !== 'number' || !Number.isSafeInteger(value.reviewId) || value.reviewId <= 0) {
     return null
   }
-  return { reviewId: value.reviewId, label: typeof value.label === 'string' ? value.label.slice(0, MAX_LABEL_LENGTH) : '' }
+  const label = typeof value.label === 'string' ? value.label.slice(0, MAX_LABEL_LENGTH) : ''
+  const status = parseStatus(value.status)
+  return status ? { reviewId: value.reviewId, label, status } : { reviewId: value.reviewId, label }
 }
 
 function parseTabs(value: unknown): ReviewTab[] {

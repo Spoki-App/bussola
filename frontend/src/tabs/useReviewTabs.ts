@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
+import { useGitHubSync } from '../api/forge'
 import type { ReviewDetail } from '../api/types'
 import { navigate, reviewPath } from '../navigation'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { dropReviewCaches } from './reviewCache'
 import { useScrollMemory } from './scrollMemory'
 import { TAB_CHANNEL, announceMovedTab, parseMovedTab, windowId, type DraggedTab } from './tabDrag'
-import { hasTab, neighbourOf, steppedTab, touched, warmReviews } from './tabList'
+import { hasTab, neighbourOf, steppedTab, touched, warmReviews, type TabStatus } from './tabList'
 import { reviewTabs, useTabList, type TabStore } from './tabStore'
 
 export const WARM_TABS = 2
@@ -98,14 +99,31 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
   return { list, close, reopen, step, drop }
 }
 
+export function tabStatus(review: ReviewDetail, newCommits: boolean): TabStatus {
+  return {
+    counts: review.counts,
+    approved: review.approved,
+    total: review.total,
+    openThreads: review.open_threads,
+    toSend: review.pull_request ? review.unsent_comments : 0,
+    newCommits,
+  }
+}
+
 export function useReviewTab(reviewId: number, review: ReviewDetail | undefined, restoreScroll: boolean, store: TabStore = reviewTabs) {
   const title = review ? reviewDocumentTitle(review) : null
   const isTab = useSyncExternalStore(store.subscribe, () => hasTab(store.list(), reviewId), () => false)
+  const newCommits = useGitHubSync(reviewId, review?.pull_request ? review.latest_revision?.head_sha : undefined).data?.new_commits ?? false
   useEffect(() => {
     if (title && isTab) {
       store.label(reviewId, title)
     }
   }, [reviewId, title, isTab, store])
+  useEffect(() => {
+    if (review && isTab) {
+      store.status(reviewId, tabStatus(review, newCommits))
+    }
+  }, [reviewId, review, newCommits, isTab, store])
   const [restore] = useState(restoreScroll)
   useScrollMemory(reviewId, store, restore)
   const [initialFocusedId] = useState(() => store.view(reviewId).focusedUnitId)

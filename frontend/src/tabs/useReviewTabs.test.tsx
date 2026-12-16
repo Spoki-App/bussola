@@ -10,7 +10,8 @@ import { ReviewLink } from './ReviewLink'
 import { ReviewTabs } from './ReviewTabs'
 import { TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
-import { WARM_TABS, useReviewTabs } from './useReviewTabs'
+import type { ReviewDetail } from '../api/types'
+import { WARM_TABS, useReviewTab, useReviewTabs } from './useReviewTabs'
 
 if (!('DragEvent' in window)) {
   Object.defineProperty(window, 'DragEvent', { value: class DragEvent extends MouseEvent {}, configurable: true })
@@ -365,5 +366,65 @@ describe('dragging review tabs between windows', () => {
 
     expect(tabBar()).not.toHaveClass('dropping')
     expect(shownTabs()).toEqual(['Review 1'])
+  })
+})
+
+describe('the state of a review on its tab', () => {
+  const counts = { new: 1, changed: 1, partial: 0, removed: 0, approved: 2, approved_moved: 0 }
+
+  beforeEach(() => {
+    localStorage.clear()
+    act(() => { navigate('/') })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the progress as a line, an icon for open threads and one for a needed sync', () => {
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+
+    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 3, toSend: 1, newCommits: true }) })
+    act(() => { store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false }) })
+
+    const [first, second] = within(tabBar()).getAllByRole('listitem')
+    expect(within(first).getByRole('progressbar', { name: 'Progress of Review 1' })).toHaveAttribute('aria-valuenow', '50')
+    expect(within(first).getByRole('img', { name: '3 open threads' })).toBeInTheDocument()
+    expect(within(first).getByRole('img', { name: 'Needs a sync: 1 comment to send, new commits on GitHub' })).toBeInTheDocument()
+    expect(within(second).getByRole('progressbar')).toBeInTheDocument()
+    expect(within(second).queryByRole('img')).toBeNull()
+    expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
+  })
+
+  it('keeps on the tab what its review shows, with the new commits found on GitHub', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    const store = createTabStore()
+    act(() => { store.open(6) })
+    const client = new QueryClient()
+    client.setQueryData(['github-sync', 6, 'abc'], { new_commits: true })
+    const review = {
+      id: 6,
+      counts,
+      approved: 2,
+      total: 4,
+      open_threads: 1,
+      unsent_comments: 2,
+      pull_request: { url: 'https://github.com/demo/demo/pull/6' },
+      latest_revision: { head_sha: 'abc' },
+    } as unknown as ReviewDetail
+    function Route() {
+      useReviewTab(6, review, false, store)
+      return null
+    }
+
+    render(
+      <QueryClientProvider client={client}>
+        <Route />
+      </QueryClientProvider>,
+    )
+
+    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 2, newCommits: true })
   })
 })
