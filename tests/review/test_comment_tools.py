@@ -1,14 +1,16 @@
+from typing import Literal
+
 from bussola.ai.tools import MAX_TOOL_OUTPUT_CHARACTERS, Toolbox
 from bussola.review.comment_tools import MAX_COMMENT_CHARACTERS, MAX_LISTED_THREADS, MAX_THREAD_COMMENTS, CodeComment, CodeThread, CommentFilter, CommentTools
 
 
-def thread(number: int, *bodies: str, path: str = "app.py") -> CodeThread:
+def thread(number: int, *bodies: str, path: str = "app.py", status: str = "open") -> CodeThread:
     comments = tuple(CodeComment("Alice", body) for body in bodies or (f"Comment {number}",))
-    return CodeThread(path, f"{path}::f{number}", f"{path}::f{number}, line {number} after", "open", False, number, comments)
+    return CodeThread(path, f"{path}::f{number}", f"{path}::f{number}, line {number} after", status, False, number, comments)
 
 
-def read(tools: CommentTools, path: str | None = None, unit: str | None = None) -> str:
-    return tools.read_comments(CommentFilter(path=path, unit=unit))
+def read(tools: CommentTools, path: str | None = None, unit: str | None = None, status: Literal["open", "resolved"] | None = None) -> str:
+    return tools.read_comments(CommentFilter(path=path, unit=unit, status=status))
 
 
 def test_many_threads_are_cut_with_a_note_and_the_output_stays_within_the_tool_limit() -> None:
@@ -19,7 +21,7 @@ def test_many_threads_are_cut_with_a_note_and_the_output_stays_within_the_tool_l
     assert len(text) <= MAX_TOOL_OUTPUT_CHARACTERS
     shown = text.count(" wrote:\n")
     assert 0 < shown < MAX_LISTED_THREADS
-    assert text.endswith(f"{100 - shown} more threads are not shown. Ask for one file or one unit to see them.")
+    assert text.endswith(f"{100 - shown} more threads are not shown. Ask for one file, one unit or only the open threads to see them.")
 
 
 def test_at_most_the_listed_threads_are_shown_even_when_they_are_short() -> None:
@@ -28,7 +30,7 @@ def test_at_most_the_listed_threads_are_shown_even_when_they_are_short() -> None
     text = read(tools)
 
     assert text.count(" wrote:\n") == MAX_LISTED_THREADS
-    assert text.endswith("5 more threads are not shown. Ask for one file or one unit to see them.")
+    assert text.endswith("5 more threads are not shown. Ask for one file, one unit or only the open threads to see them.")
 
 
 def test_a_long_thread_keeps_its_first_comments_and_clips_long_ones() -> None:
@@ -66,8 +68,33 @@ def test_threads_narrow_to_a_file_or_a_unit() -> None:
 def test_the_tool_takes_null_for_both_filters() -> None:
     toolbox = Toolbox([CommentTools((thread(1),)).tool()], 5)
 
-    outcome = toolbox.call("read_comments", {"path": None, "unit": None})
+    outcome = toolbox.call("read_comments", {"path": None, "unit": None, "status": None})
 
     assert not outcome.error
     assert outcome.text.startswith("On app.py::f1, line 1 after (open):\nAlice wrote:\n<comment-")
-    assert toolbox.definitions[0].schema["required"] == ["path", "unit"]
+    assert toolbox.definitions[0].schema["required"] == ["path", "unit", "status"]
+
+
+def test_threads_narrow_to_the_open_or_the_resolved_ones() -> None:
+    tools = CommentTools((thread(1), thread(2, status="resolved"), thread(3, path="shop.py", status="resolved")))
+
+    assert read(tools, status="open").startswith("On app.py::f1, line 1 after (open):")
+    assert "(resolved)" not in read(tools, status="open")
+    assert read(tools, status="resolved").count(" wrote:\n") == 2
+    assert read(tools, path="shop.py", status="open") == "No open comments on shop.py."
+    assert read(CommentTools((thread(1, status="resolved"),)), status="open") == "No open comments on the code of this pull request."
+
+
+def test_the_note_on_threads_not_shown_does_not_suggest_a_filter_already_given() -> None:
+    tools = CommentTools(tuple(thread(number) for number in range(1, MAX_LISTED_THREADS + 3)))
+
+    assert read(tools, status="open").endswith("2 more threads are not shown. Ask for one file or one unit to see them.")
+
+
+def test_a_status_other_than_open_or_resolved_is_refused() -> None:
+    toolbox = Toolbox([CommentTools((thread(1),)).tool()], 5)
+
+    outcome = toolbox.call("read_comments", {"path": None, "unit": None, "status": "pending"})
+
+    assert outcome.error
+    assert outcome.text.startswith("Invalid arguments:")
