@@ -55,14 +55,14 @@ DEFAULT_MODEL = "default"
 
 def find_claude() -> str:
     if sys.platform == "win32":
-        raise AiNotConfiguredError("The Claude Code provider is not supported on Windows yet")
+        raise AiNotConfiguredError("The Claude Code provider is not supported on Windows yet. Choose another provider in Settings > AI.")
     executable = shutil.which(CLAUDE)
     if executable is None:
         raise AiNotConfiguredError("The claude command is not on PATH. Install Claude Code and run claude once to sign in.")
     try:
         modified = Path(executable).stat().st_mtime
     except OSError as error:
-        raise AiNotConfiguredError(f"Cannot read {executable}: {error}") from error
+        raise AiNotConfiguredError(f"Cannot read {executable}: {error}. Reinstall Claude Code.") from error
     problem = _version_problem(executable, modified)
     if problem is not None:
         raise AiNotConfiguredError(problem)
@@ -106,13 +106,13 @@ def _check_version(executable: str) -> tuple[str | None, bool]:
                 start_new_session=True,
             )
         except OSError as error:
-            return f"Cannot run claude --help: {error}", False
+            return f"Cannot run claude --help: {error}. Reinstall Claude Code.", False
         try:
             process.wait(timeout=HELP_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             _kill_group(process)
             process.wait()
-            return f"claude --help did not answer within {HELP_TIMEOUT_SECONDS:g} seconds", False
+            return f"claude --help did not answer within {HELP_TIMEOUT_SECONDS:g} seconds. Run claude in a terminal to check that it works.", False
         output.seek(0)
         help_text = output.read().decode(errors="replace")
     if REQUIRED_FLAG in help_text:

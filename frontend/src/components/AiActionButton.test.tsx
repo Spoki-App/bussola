@@ -78,7 +78,7 @@ describe('AiActionButton', () => {
     const button = await screen.findByRole('button', { name: 'Describe' })
 
     expect(button).toBeDisabled()
-    expect(button).toHaveAttribute('title', 'Could not check the AI provider: Repository 3 not found')
+    expect(button).toHaveAccessibleDescription('Could not check the AI provider: Repository 3 not found')
   })
 
   it('is disabled with the reason when the repository configuration is invalid', async () => {
@@ -87,7 +87,7 @@ describe('AiActionButton', () => {
     const button = await screen.findByRole('button', { name: 'Describe' })
 
     expect(button).toBeDisabled()
-    expect(button).toHaveAttribute('title', 'Invalid configuration in /repo/.bussola.toml')
+    expect(button).toHaveAccessibleDescription('Invalid configuration in /repo/.bussola.toml')
   })
 
   it('is disabled with the reason when the provider cannot be used', async () => {
@@ -96,10 +96,68 @@ describe('AiActionButton', () => {
     const button = await screen.findByRole('button', { name: 'Describe' })
 
     expect(button).toBeDisabled()
-    expect(button).toHaveAttribute('title', 'Set model in the [ai] section of the configuration')
+    expect(button).toHaveAccessibleDescription('Set model in the [ai] section of the configuration')
     fireEvent.click(button)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(onRun).not.toHaveBeenCalled()
+  })
+
+  it('shows why the provider cannot be used when the pointer is over the disabled button', async () => {
+    const problem = 'This version of Claude Code has no --safe-mode. Update it with claude update.'
+    renderButton({ ...LOCAL, problem })
+
+    const button = await screen.findByRole('button', { name: 'Describe' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    fireEvent.mouseEnter(button.parentElement as HTMLElement)
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent(problem)
+    expect(button).not.toHaveAttribute('title')
+
+    fireEvent.mouseLeave(button.parentElement as HTMLElement)
+
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('offers a marker next to the disabled button that shows the reason on focus and on click', async () => {
+    const problem = 'The claude command is not on PATH. Install Claude Code and run claude once to sign in.'
+    renderButton({ ...LOCAL, problem }, vi.fn(), LOCAL, { icon: <svg data-testid="icon" />, title: 'Ask the AI provider' })
+
+    const marker = await screen.findByRole('button', { name: 'Why Describe is unavailable' })
+    expect(marker).toBeEnabled()
+    expect(marker).toHaveAccessibleDescription(problem)
+    expect(screen.getByRole('button', { name: 'Describe' })).toBeDisabled()
+
+    fireEvent.focus(marker)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(problem)
+    fireEvent.keyDown(marker, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.blur(marker)
+
+    fireEvent.click(marker)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(problem)
+    expect(marker).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(marker)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('shows no reason when the button is disabled only by its own state', async () => {
+    renderButton(LOCAL, vi.fn(), LOCAL, { disabled: true })
+
+    const button = await screen.findByRole('button', { name: 'Describe' })
+
+    expect(button).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Why Describe is unavailable' })).toBeNull()
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull()
+  })
+
+  it('keeps the button disabled with the reason when its own state would also disable it', async () => {
+    renderButton({ ...LOCAL, problem: 'Set the ANTHROPIC_API_KEY environment variable to your API key, then restart bussola' }, vi.fn(), LOCAL, { disabled: true })
+
+    const button = await screen.findByRole('button', { name: 'Describe' })
+
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription('Set the ANTHROPIC_API_KEY environment variable to your API key, then restart bussola')
   })
 
   it('names the provider the first time and runs only after Send code', async () => {

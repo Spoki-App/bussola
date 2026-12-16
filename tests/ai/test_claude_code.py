@@ -320,7 +320,7 @@ def test_a_version_check_that_failed_is_tried_again_later(tmp_path: Path, monkey
     monkeypatch.setattr("bussola.ai.claude_code.HELP_TIMEOUT_SECONDS", 0.2)
     monkeypatch.setattr("bussola.ai.claude_code.FAILED_CHECK_SECONDS", 0.0)
 
-    with pytest.raises(AiNotConfiguredError, match="did not answer"):
+    with pytest.raises(AiNotConfiguredError, match=r"did not answer within .* seconds\. Run claude in a terminal to check that it works\."):
         find_claude()
 
     slow = claude.stat()
@@ -369,7 +369,7 @@ def test_a_cancelled_call_does_not_start_claude(fake_claude: FakeClaude) -> None
 def test_claude_code_is_reported_as_unsupported_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "win32")
 
-    with pytest.raises(AiNotConfiguredError, match="not supported on Windows"):
+    with pytest.raises(AiNotConfiguredError, match=r"not supported on Windows yet\. Choose another provider in Settings > AI\."):
         find_claude()
 
 

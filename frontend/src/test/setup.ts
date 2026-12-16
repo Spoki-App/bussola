@@ -4,11 +4,13 @@ import { afterEach } from 'vitest'
 
 import { installContentEditable, installExecCommand } from './contentEditable'
 import { installMatchMedia } from './matchMedia'
+import { installPopover } from './popover'
 import { installResizeObserver } from './resizeObserver'
 
 installContentEditable()
 installExecCommand()
 installMatchMedia()
+installPopover()
 installResizeObserver()
 
 afterEach(() => {
