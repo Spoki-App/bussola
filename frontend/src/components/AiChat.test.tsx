@@ -200,4 +200,27 @@ describe('AI chat', () => {
     expect(await screen.findByText('Choose an AI provider in Settings to chat about this pull request.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Message to the AI' })).not.toBeInTheDocument()
   })
+
+  it('says why Send is disabled when the provider cannot be used, even before a message is typed', async () => {
+    const problem = 'This version of Claude Code has no --safe-mode. Update it with claude update.'
+    renderChat({ status: { ...AI, problem } })
+
+    const send = await screen.findByRole('button', { name: 'Send' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message to the AI' }), { target: { value: 'Why 1.2?' } })
+
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription(problem)
+    fireEvent.click(screen.getByRole('button', { name: 'Why Send is unavailable' }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent(problem)
+  })
+
+  it('gives no reason when Send is disabled only because the message is empty', async () => {
+    renderChat({})
+
+    const send = await screen.findByRole('button', { name: 'Send' })
+
+    expect(send).toBeDisabled()
+    expect(send).toHaveAccessibleDescription('Send the message, with the selected code, to the AI provider')
+    expect(screen.queryByRole('button', { name: 'Why Send is unavailable' })).not.toBeInTheDocument()
+  })
 })

@@ -6,6 +6,7 @@ import type { AiStatus } from '../api/types'
 import { useModalDialog } from '../hooks/useModalDialog'
 import { hasAiConsent, rememberAiConsent } from '../settings/aiConsent'
 import { ErrorNote } from './Badges'
+import { DisabledReason } from './DisabledReason'
 import { IconButton } from './IconButton'
 import { Spinner } from './Spinner'
 
@@ -37,8 +38,13 @@ export function AiActionButton({ repoId, label, title, icon, disabled = false, r
         {label}
       </button>
     )
+  const unavailable = (reason: string, props: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) => (
+    <DisabledReason label={label} reason={reason}>
+      {(reasonId) => button(title, { ...props, disabled: true, 'aria-describedby': reasonId })}
+    </DisabledReason>
+  )
   if (status.isError && ai === undefined) {
-    return button(`Could not check the AI provider: ${describeError(status.error)}`, { disabled: true })
+    return unavailable(`Could not check the AI provider: ${describeError(status.error)}`, { ref })
   }
   if (ai === undefined || (!ai.configured && ai.problem === null)) {
     return notice ? <ErrorNote message={notice} /> : null
@@ -71,15 +77,12 @@ export function AiActionButton({ repoId, label, title, icon, disabled = false, r
       setChecking(false)
     }
   }
+  const shared = { ref, className: checking ? 'busy' : undefined, 'aria-busy': checking }
   return (
     <>
-      {button(ai.problem ?? title, {
-        ref,
-        className: checking ? 'busy' : undefined,
-        'aria-busy': checking,
-        disabled: disabled || ai.problem !== null || ai.target === null,
-        onClick: () => { void start() },
-      })}
+      {ai.problem !== null
+        ? unavailable(ai.problem, shared)
+        : button(title, { ...shared, disabled: disabled || ai.target === null, onClick: () => { void start() } })}
       {notice && <ErrorNote message={notice} />}
       {asking?.target && (
         <AiNoticeDialog
