@@ -2,6 +2,8 @@ const PULL_REQUEST_URL = /^(?:https?:\/\/)?(?:www\.)?github\.com\/[\w.-]+\/[\w.-
 const ADD_REPOSITORY_PARAM = 'add_repo'
 const PULL_REQUEST_PATH = /^\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d{1,18}(?:\/.*)?$/
 
+const PULL_REQUEST_LINK = /^https:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,18})(?:[/?#].*)?$/
+
 const GITHUB_PREFIX = /^(?:https?:\/\/)?(?:www\.)?github\.com\//
 const COMMENT_ANCHOR = /#(?:discussion_r|r|issuecomment-)(\d+)$/
 
@@ -32,6 +34,16 @@ export function pullRequestRepositoryFromPath(pathname: string): string | null {
 
 export function pullRequestUrlFromPath(pathname: string): string | null {
   return pullRequestRepositoryFromPath(pathname) === null ? null : githubUrl(pathname)
+}
+
+export interface PullRequestLink {
+  name: string
+  href: string
+}
+
+export function bussolaLinkFor(url: string): PullRequestLink | null {
+  const match = PULL_REQUEST_LINK.exec(url)
+  return match ? { name: `${match[1]}#${match[2]}`, href: `bussola://github.com/${match[1]}/pull/${match[2]}` } : null
 }
 
 function githubUrl(pathname: string): string {

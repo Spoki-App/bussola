@@ -68,7 +68,7 @@ export function isSignedOut(error: unknown): boolean {
 
 export function describeError(error: unknown): string {
   if (isSignedOut(error)) {
-    return 'This window is signed out of bussola. Open it again with the link printed by `bussola serve`, or run `bussola open-link bussola://` in a terminal.'
+    return 'This window is signed out of bussola. Open the pull request link you came from again, or follow the steps at the top of the page.'
   }
   return error instanceof Error ? error.message : 'Unexpected error'
 }

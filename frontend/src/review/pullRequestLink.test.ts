@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addRepositoryPath,
   addRepositoryRequestFromSearch,
+  bussolaLinkFor,
   isPullRequestUrl,
   pullRequestTargetFromUrl,
   pullRequestRepositoryFromPath,
@@ -73,5 +74,18 @@ describe('add repository request', () => {
     expect(addRepositoryRequestFromSearch('?add_repo=//evil.example/github.com/a/b/pull/1')).toBeNull()
     expect(addRepositoryRequestFromSearch('?add_repo=/github.com/acme/widgets/issues/7')).toBeNull()
     expect(addRepositoryRequestFromSearch('?add_repo=http://%5B')).toBeNull()
+  })
+})
+
+describe('bussolaLinkFor', () => {
+  it('turns a GitHub pull request address into the bussola link that opens it', () => {
+    expect(bussolaLinkFor('https://github.com/acme/shop/pull/42')).toEqual({ name: 'acme/shop#42', href: 'bussola://github.com/acme/shop/pull/42' })
+    expect(bussolaLinkFor('https://github.com/acme/shop/pull/42/files#diff-1')).toEqual({ name: 'acme/shop#42', href: 'bussola://github.com/acme/shop/pull/42' })
+  })
+
+  it('gives nothing for other addresses', () => {
+    expect(bussolaLinkFor('https://github.com/acme/shop/issues/42')).toBeNull()
+    expect(bussolaLinkFor('https://example.com/acme/shop/pull/42')).toBeNull()
+    expect(bussolaLinkFor('javascript:alert(1)//github.com/acme/shop/pull/42')).toBeNull()
   })
 })
