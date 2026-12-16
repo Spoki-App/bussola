@@ -8,6 +8,9 @@ import { useTabbedDisplay } from './displayMode'
 import { reviewIdOfKey } from './reviewCache'
 import { ReviewLink } from './ReviewLink'
 import { ReviewTabs } from './ReviewTabs'
+import { GITHUB_SYNC_INTERVAL_MS } from '../api/forge'
+import { FakeEventSource } from '../test/eventSource'
+import { LISTENED_CHECK_INTERVAL_MS } from './checkSchedule'
 import { TAB_CHECK_TICK_MS } from './tabChecks'
 import { GROUP_DRAG_TYPE, TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
@@ -459,6 +462,83 @@ describe('the state of a review on its tab', () => {
 
     expect(asked).toEqual([])
     vi.useRealTimers()
+  })
+
+  describe('with the events of GitHub', () => {
+    const detail = (id: number) => ({ id, counts, approved: 2, total: 4, open_threads: id, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1' } })
+    let asked: string[]
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+      FakeEventSource.install()
+      asked = []
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+        asked.push(`${init?.method ?? 'GET'} ${url}`)
+        return Promise.resolve(Response.json(url.endsWith('/forge/sync') ? { changes: 0, new_commits: false, state: 'OPEN' } : detail(Number(url.split('/').at(-1)))))
+      }))
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const send = (notice: unknown) => act(async () => {
+      FakeEventSource.opened.at(-1)?.send(notice)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    it('follows the open tabs and shows on a tab the change the server announces', async () => {
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+
+      expect(FakeEventSource.opened.at(-1)?.url).toBe('/api/pulls/events?review=2&review=1')
+      expect(FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN)).toHaveLength(1)
+
+      await send({ type: 'synced', review_id: 1, result: { changes: 0, new_commits: true, state: 'OPEN' } })
+
+      await waitFor(() => { expect(store.list().tabs[0].status?.newCommits).toBe(true) })
+      expect(asked).toEqual(['GET /api/reviews/1'])
+    })
+
+    it('updates the review on screen without asking GitHub again', async () => {
+      const { client } = renderTabs()
+      visit(1)
+      client.setQueryData(['github-sync', 1, 'abc'], { changes: 0, new_commits: false, state: 'OPEN' })
+      client.setQueryData(['review', 1], detail(1))
+      client.setQueryData(['units', 1], [])
+
+      await send({ type: 'synced', review_id: 1, result: { changes: 1, new_commits: true, state: 'OPEN' } })
+
+      expect(client.getQueryData(['github-sync', 1, 'abc'])).toEqual({ changes: 1, new_commits: true, state: 'OPEN' })
+      expect(client.getQueryState(['review', 1])?.isInvalidated).toBe(true)
+      expect(client.getQueryState(['units', 1])?.isInvalidated).toBe(true)
+      expect(asked).toEqual([])
+    })
+
+    it('checks a tab less often while the server listens to it, and as before once it stops', async () => {
+      renderTabs()
+      visit(1)
+      visit(2)
+      const syncs = () => asked.filter((call) => call === 'POST /api/reviews/1/forge/sync').length
+      const pass = (duration: number) => act(async () => { await vi.advanceTimersByTimeAsync(duration) })
+      await pass(TAB_CHECK_TICK_MS)
+      expect(syncs()).toBe(1)
+
+      await send({ type: 'listening', review_id: 1, listening: true })
+      await pass(GITHUB_SYNC_INTERVAL_MS + TAB_CHECK_TICK_MS)
+      expect(syncs()).toBe(1)
+      await pass(LISTENED_CHECK_INTERVAL_MS - GITHUB_SYNC_INTERVAL_MS)
+      expect(syncs()).toBe(2)
+
+      await send({ type: 'listening', review_id: 1, listening: false })
+      await pass(GITHUB_SYNC_INTERVAL_MS + TAB_CHECK_TICK_MS)
+      expect(syncs()).toBe(3)
+
+      await send({ type: 'missed', review_id: 1 })
+      await pass(TAB_CHECK_TICK_MS)
+      expect(syncs()).toBe(4)
+    })
   })
 })
 

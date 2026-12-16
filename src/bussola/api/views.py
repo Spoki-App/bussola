@@ -19,8 +19,9 @@ from bussola.api.schemas import (
     UnitOut,
 )
 from bussola.forge.base import ForgeStatus, MergeOptions, PullRequest
-from bussola.forge.publish import PublishResult, pending_comment_count
+from bussola.forge.publish import PublishResult, unsent_comments
 from bussola.forge.pulls import is_pull_request_review
+from bussola.review.comment_checks import comments_to_check
 from bussola.review.context import ReviewContext
 from bussola.review.diffs import DiffRow
 from bussola.review.images import image_type
@@ -84,8 +85,13 @@ def _pull_out(link: ForgeLink) -> ReviewPullOut:
 
 def review_detail_out(context: ReviewContext, repo: Repo) -> ReviewDetailOut:
     data = load_review_data(context.store, [context.review], context.reviewer)[0]
-    unsent = pending_comment_count(context, data.latest) if data.latest else 0
-    return ReviewDetailOut(**review_summary_out(data, repo).model_dump(), unsent_comments=unsent)
+    unsent = unsent_comments(context, data.latest) if data.latest else []
+    to_check = comments_to_check(context, data.latest, unsent) if data.latest else []
+    return ReviewDetailOut(
+        **review_summary_out(data, repo).model_dump(),
+        unsent_comments=len(unsent),
+        comments_to_check=[found.unsent.comment.id for found in to_check],
+    )
 
 
 def publish_out(result: PublishResult) -> PublishOut:

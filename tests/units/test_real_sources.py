@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from bussola.config import STATIC_DIR
 from bussola.units.model import UnitKind
 from bussola.units.registry import extractor_for
 from tests.units.helpers import extract
@@ -12,7 +13,7 @@ SOURCES = sorted(
     path
     for folder in ("src", "tests", "frontend/src", "frontend/e2e")
     for path in (PROJECT_ROOT / folder).rglob("*")
-    if path.is_file() and extractor_for(path.name) is not None
+    if path.is_file() and not path.is_relative_to(STATIC_DIR) and extractor_for(path.name) is not None
 )
 
 

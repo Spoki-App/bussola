@@ -85,6 +85,7 @@ export interface Review {
 
 export interface ReviewDetail extends Review {
   unsent_comments: number
+  comments_to_check: string[]
 }
 
 export type ApprovalAction = 'approve' | 'approve_under_name' | 'confirm_removal' | 'revoke' | 'revoke_lines' | 'none'
@@ -451,6 +452,23 @@ export type DescribedUnit = UnitDescription & { description: string }
 
 export interface RateImpactResult {
   rated: number
+  failed: number
+  cancelled: boolean
+  error: string | null
+}
+
+export type CommentVerdict = 'relevant' | 'addressed' | 'unclear'
+
+export interface CommentCheck {
+  comment_id: string
+  thread_id: string
+  verdict: CommentVerdict
+  reason: string
+}
+
+export interface CommentChecksResult {
+  revision_id: number
+  checks: CommentCheck[]
   failed: number
   cancelled: boolean
   error: string | null

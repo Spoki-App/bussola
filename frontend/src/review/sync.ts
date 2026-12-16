@@ -1,4 +1,4 @@
-import type { PublishResult, SyncResult } from '../api/types'
+import type { PublishResult, RefreshResult, SyncResult } from '../api/types'
 import { plural } from './text'
 
 export function sentCount(published: PublishResult | null): number {
@@ -9,12 +9,18 @@ export function notSentMessage(unsent: number, reason: string): string {
   return `${plural(unsent, 'comment')} not sent yet and kept for later: ${reason}`
 }
 
+function refreshParts(refresh: RefreshResult): string[] {
+  const found = refresh.created ? `New commits found: revision ${String(refresh.revision.number)} recorded.` : 'No new commits.'
+  return refresh.warning ? [found, refresh.warning] : [found]
+}
+
+export function receivedMessage(refresh: RefreshResult): string {
+  return [...refreshParts(refresh), 'Your comments were not sent.'].join(' ')
+}
+
 export function syncMessage(result: SyncResult): string {
   const { refresh, published, publish_error: publishError, marked_viewed: markedViewed, viewed_error: viewedError } = result
-  const parts = [refresh.created ? `New commits found: revision ${String(refresh.revision.number)} recorded.` : 'No new commits.']
-  if (refresh.warning) {
-    parts.push(refresh.warning)
-  }
+  const parts = refreshParts(refresh)
   const sent = sentCount(published)
   if (sent > 0) {
     parts.push(`Sent ${plural(sent, 'comment')} to GitHub.`)

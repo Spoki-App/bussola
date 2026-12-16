@@ -7,7 +7,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -30,6 +30,7 @@ from bussola.forge.base import (
     NoteSource,
     PullRequest,
     PullRequestReview,
+    PullSignal,
     RateLimitError,
     RemoteComment,
     RemoteNote,
@@ -37,6 +38,7 @@ from bussola.forge.base import (
     ReviewSubmission,
     SubmittedReview,
 )
+from bussola.forge.event_listener import EventListener
 from bussola.forge.rate_limits import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
     RATE_LIMIT_RETRIES,
@@ -176,6 +178,13 @@ CONFLICTS_BLOCKER = "This branch has conflicts with the base branch that must be
 BEHIND_BLOCKER = "This branch is out of date with the base branch."
 DRAFT_BLOCKER = "This pull request is still a draft."
 PROTECTION_BLOCKER = "The branch protection rules of the base branch block merging."
+
+PULL_EVENTS = (
+    "com.github.pull_request.head.changed.v1",
+    "com.github.pull_request.review.submitted.v1",
+    "com.github.pull_request.state.changed.v1",
+)
+LISTEN_TIMEOUT = "6h"
 
 type JsonObject = dict[str, Any]
 
@@ -317,6 +326,11 @@ class GitHubAdapter:
         return list(
             dict.fromkeys(login for login in [*_participants(data.get("pullRequest") or {}), *map(_login, _nodes(data.get("assignableUsers")))] if login)
         )
+
+    def listen(self, repository: str, number: int, on_signal: Callable[[PullSignal], None]) -> EventListener:
+        url = f"https://github.com/{_repo(repository)}/pull/{number}"
+        command = [GH, "event", "listen", "--resource", url, "--event", ",".join(PULL_EVENTS), "--follow", "--timeout", LISTEN_TIMEOUT]
+        return EventListener(command, GH_ENV, on_signal)
 
     def can_reply(self, remote_id: str | None) -> bool:
         return remote_id is not None and remote_id.isdigit()

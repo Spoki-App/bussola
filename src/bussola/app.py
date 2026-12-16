@@ -11,11 +11,13 @@ from bussola.ai.base import AiCancelledError, AiError, AiNotConfiguredError, AiP
 from bussola.ai.config import AiSettings
 from bussola.ai.providers import build_provider
 from bussola.api import API_PREFIX, build_api_router
+from bussola.api.pull_events import event_sync
 from bussola.api.state import AppState, attach_state
 from bussola.config import AppSettings
 from bussola.errors import ConflictError, DomainError, ForbiddenError, InvalidRequestError, NotFoundError
 from bussola.forge.base import ForgeAdapter, ForgeError
 from bussola.forge.github import GitHubAdapter
+from bussola.forge.pull_events import PullEvents
 from bussola.git import GitError, InvalidRefError
 from bussola.identity import GitConfigIdentity
 from bussola.navigation.navigator import Navigator
@@ -55,25 +57,30 @@ def create_app(
 ) -> FastAPI:
     navigator = Navigator(settings.data_dir)
     update_services = updates or Updates.for_settings(settings)
+    database = Database.open(settings.data_dir)
+    identity = GitConfigIdentity(settings.identity_dir)
+    adapter = forge or GitHubAdapter()
+    events = PullEvents(adapter.listen, event_sync(database, identity, adapter))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         update_services.checker.start()
         yield
+        events.close()
         update_services.checker.stop()
         navigator.close()
 
     app = FastAPI(title="bussola", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    database = Database.open(settings.data_dir)
     state = AppState(
         settings,
         database,
-        GitConfigIdentity(settings.identity_dir),
-        forge or GitHubAdapter(),
+        identity,
+        adapter,
         url_opener or webbrowser.open_new_tab,
         navigator,
         ai_factory or build_provider,
         update_services,
+        events,
     )
     attach_state(app, state)
     for error_type in ERROR_STATUS:

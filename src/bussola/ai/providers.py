@@ -26,7 +26,7 @@ def _tuning(settings: AiSettings) -> Tuning:
 
 def _required(settings: AiSettings, value: str | None, name: str) -> str:
     if not value:
-        raise AiNotConfiguredError(f"Set {name} in the {settings.section} section of your configuration")
+        raise AiNotConfiguredError(f"Set {name} in the {settings.section} section of your configuration, or in Settings > AI")
     return value
 
 
@@ -34,5 +34,5 @@ def _api_key(settings: AiSettings) -> str:
     key_env = _required(settings, settings.api_key_env, "api_key_env")
     key = settings.api_key()
     if key is None:
-        raise AiNotConfiguredError(f"Set the {key_env} environment variable")
+        raise AiNotConfiguredError(f"Set the {key_env} environment variable to your API key, then restart bussola")
     return key

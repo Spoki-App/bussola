@@ -3,13 +3,14 @@ import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useR
 
 import { describeError } from '../api/client'
 import { useDescriptions } from '../api/descriptions'
-import { useSync } from '../api/forge'
+import { useReceive, useSync } from '../api/forge'
 import { unitsQuery, useApprove, useFinishReview, useReview, useUnits } from '../api/hooks'
 import { useLineLength } from '../api/lineLength'
 import type { DiffRow, MergeResult, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDescription, UnitDiff, UnitFilter } from '../api/types'
 import { AiChat } from '../components/AiChat'
 import { AiReview } from '../components/AiReview'
 import { CourseStrip, ErrorNote } from '../components/Badges'
+import { CommentChecks } from '../components/CommentChecks'
 import { CopyLinkButton } from '../components/CopyLinkButton'
 import { DiffLayoutSwitch } from '../components/DiffLayoutPanel'
 import { ExternalLink } from '../components/ExternalLink'
@@ -28,12 +29,14 @@ import { UnitTree } from '../components/UnitTree'
 import { UnitWidthButton } from '../components/UnitWidthPanel'
 import { useAiReview } from '../hooks/useAiReview'
 import { useCodeNavigation, type CodeTarget } from '../hooks/useCodeNavigation'
+import { useCommentChecks, type CommentChecksState } from '../hooks/useCommentChecks'
 import { useExpandablePanel } from '../hooks/useExpandablePanel'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import { useRateImpact } from '../hooks/useRateImpact'
 import { Link } from '../Link'
 import { navigate } from '../navigation'
 import { AskAiContext, withSnippet, type ChatSnippetDraft } from '../review/askAi'
+import { CommentChecksContext } from '../review/commentChecks'
 import { buildFileTree, filesInOrder } from '../review/fileTree'
 import { IMPACT_FILTER_LABELS, UNIT_ORDER_LABELS, byImpact, matchesImpact, type ImpactFilter, type UnitOrder } from '../review/impact'
 import {
@@ -49,6 +52,7 @@ import {
 import { ReviewLinkContext, reviewLinkMaker } from '../review/reviewLink'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { SUBMIT_STEPS, submittedMessage, type SubmitStep } from '../review/submitReview'
+import { receivedMessage } from '../review/sync'
 import { buildUnitTree, unitsInOrder } from '../review/unitTree'
 import { filterGroups, matchesUnitQuery } from '../review/unitSearch'
 import { readStored, writeStored } from '../settings/storage'
@@ -105,7 +109,7 @@ function syncLabel(review: ReviewDetail, pending: boolean): string {
   return review.pull_request && review.unsent_comments > 0 ? `Sync \u00b7 ${String(review.unsent_comments)} to send` : 'Sync'
 }
 
-function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcutsOff: boolean }) {
+function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewDetail; commentChecks: CommentChecksState; shortcutsOff: boolean }) {
   const isPullRequest = review.pull_request !== null
   const makeLink = reviewLinkMaker(review.pull_request?.url)
   const [message, setMessage] = useState<string | null>(null)
@@ -113,14 +117,25 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
   const [merging, setMerging] = useState(false)
   const [merged, setMerged] = useState<MergeResult | null>(null)
   const sync = useSync(review.id)
+  const receive = useReceive(review.id)
   const finish = useFinishReview(review.id)
   const revision = review.latest_revision
   const [submitted, setSubmitted] = useState<{ result: ReviewSubmitResult; step: SubmitStep } | null>(null)
 
   const runSync = () => {
+    if (receive.isPending) {
+      return
+    }
     setMessage(null)
     setSubmitted(null)
+    receive.reset()
     sync.mutate(undefined, { onSuccess: setSynced })
+  }
+  const runReceive = () => {
+    setSynced(null)
+    setSubmitted(null)
+    sync.reset()
+    receive.mutate(undefined, { onSuccess: (result) => { setMessage(receivedMessage(result)) } })
   }
   const onSubmitted = (result: ReviewSubmitResult) => {
     const toStep = (step: SubmitStep) => { setSubmitted((current) => current && { ...current, step }) }
@@ -145,6 +160,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
     )
   }
   useKeyboardShortcuts(shortcutsOff ? {} : { r: runSync })
+  const busy = sync.isPending || receive.isPending
   const needsLink = synced !== null && !isPullRequest && synced.unsent_comments > 0
 
   return (
@@ -166,7 +182,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
             {makeLink && <CopyLinkButton link={makeLink()} label="Copy a bussola:// link to this review" text="Copy bussola link" className="link" />}
           </p>
         )}
-        {isPullRequest && <GitHubSyncStatus reviewId={review.id} headSha={revision?.head_sha} />}
+        {isPullRequest && <GitHubSyncStatus reviewId={review.id} headSha={revision?.head_sha} unsentComments={review.unsent_comments} busy={busy} onReceive={runReceive} />}
         {revision && (
           <p className="meta">
             <span>{`Revision ${String(revision.number)}`}</span>
@@ -177,7 +193,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
         )}
       </div>
       <div className="review-actions">
-        <button type="button" onClick={runSync} disabled={sync.isPending} title={`${review.pull_request_review ? PULL_SYNC_TITLE : SYNC_TITLE} Shortcut: r`}>
+        <button type="button" onClick={runSync} disabled={busy} title={`${review.pull_request_review ? PULL_SYNC_TITLE : SYNC_TITLE} Shortcut: r`}>
           {syncLabel(review, sync.isPending)}
         </button>
         {isPullRequest && <SubmitReview reviewId={review.id} revisionId={revision?.id} pendingComments={review.unsent_comments} onSubmitted={onSubmitted} />}
@@ -207,6 +223,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
       {message && <p className="notice">{message}</p>}
       {synced && <SyncSummary result={synced} />}
       {submitted && <PublishSummary message={`${submittedMessage(submitted.result)} ${SUBMIT_STEPS[submitted.step]}`} published={submitted.result.published} />}
+      {isPullRequest && <CommentChecks review={review} state={commentChecks} />}
       {merging && <MergeDialog reviewId={review.id} onMerged={setMerged} onClose={() => { setMerging(false) }} />}
       {merged && (
         <PublishSummary
@@ -216,7 +233,7 @@ function ReviewHeader({ review, shortcutsOff }: { review: ReviewDetail; shortcut
         />
       )}
       {needsLink && <LinkPullRequest reviewId={review.id} unsent={synced.unsent_comments} onLinked={runSync} />}
-      {(sync.error ?? finish.error) && <ErrorNote message={describeError(sync.error ?? finish.error)} />}
+      {(sync.error ?? receive.error ?? finish.error) && <ErrorNote message={describeError(sync.error ?? receive.error ?? finish.error)} />}
     </header>
   )
 }
@@ -235,6 +252,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
   const [order, setOrder] = useState<UnitOrder>('files')
   const rating = useRateImpact(reviewId)
   const aiReview = useAiReview(reviewId)
+  const commentChecks = useCommentChecks(reviewId, review.data)
   const descriptions = useDescriptions(reviewId, revisionId, rating.pending)
   const ratings = useMemo(() => new Map((descriptions.data ?? []).map((description) => [description.unit_id, description])), [descriptions.data])
   const ratingsInUse = impactFilter !== 'all' || order === 'impact' ? ratings : NO_RATINGS
@@ -436,7 +454,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
 
   return (
     <div className={columns === undefined ? 'review-page full-width' : 'review-page fixed-width'}>
-      <ReviewHeader review={data} shortcutsOff={panelExpanded} />
+      <ReviewHeader review={data} commentChecks={commentChecks} shortcutsOff={panelExpanded} />
       <div className={`review-overview${data.pull_request ? ' with-description' : ''}`}>
         {data.pull_request && <PullRequestDescription pull={data.pull_request} />}
         <section className="review-summary">
@@ -463,116 +481,118 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
           </div>
         </section>
       </div>
-      <LinkScrollContext value={linkScroll}>
-        <ReviewLinkContext value={makeLink}>
-          <AskAiContext value={sidePanel ? askAi : null}>
-            <div className={`review-layout${sidePanel ? (panelHidden ? ' panel-hidden' : ' with-panel') : ''}${filesHidden ? ' files-hidden' : ''}`}>
-              <aside className="sidebar" aria-label="Files">
-                <button type="button" className="sidebar-toggle" aria-expanded={!filesHidden} aria-controls={filesHidden ? undefined : 'file-tree'} title={filesHidden ? 'Show files' : 'Hide files'} onClick={toggleFiles}>
-                  <SidebarIcon />
-                  {!filesHidden && <span>Files</span>}
-                </button>
-                {!filesHidden && (
-                  <>
-                    {unitControls}
-                    <div id="file-tree">
-                      <FileTree nodes={fileTree} activePath={focusedUnit?.path} onSelect={(path) => { scrollToElement(`file-${path}`) }} />
-                    </div>
-                  </>
-                )}
-              </aside>
-              <main className={columns === undefined ? 'units' : 'units fixed-width'} style={{ '--unit-columns': columns, '--unit-sides': splitColumn ? 2 : 1, '--unit-gutters': splitColumn ? 1 : 2 } as CSSProperties}>
-                {units.error && <ErrorNote message={describeError(units.error)} />}
-                {units.data && unitList.length === 0 && <p className="muted">{emptyMessage(filter, deferredQuery, impactFilter, units.data.length)}</p>}
-                {groups.map((group) => (
-                  <section key={group.path} id={`file-${group.path}`} className="file-section">
-                    <FileHeader reviewId={reviewId} path={group.path} oldPath={group.oldPath} complete={group.complete} actions={extensions.fileActions?.(group.path)} />
-                    <UnitTree
-                      nodes={group.tree}
-                      module={group.units.at(0)?.module ?? null}
-                      renderUnit={(unit) => (
-                        <UnitCard
-                          key={unit.id}
-                          reviewId={reviewId}
-                          repoId={data.repo_id}
-                          unit={unit}
-                          focused={focusedUnit?.id === unit.id}
-                          onFocus={focusUnit}
-                          register={register}
-                          onComment={extensions.onComment}
-                          onCommentSelectEnd={extensions.onCommentSelectEnd}
-                          renderWidgets={extensions.renderWidgets}
-                          renderGutterMarkers={extensions.renderGutterMarkers}
-                          highlightRows={extensions.highlightRows}
-                          unitLabels={extensions.unitLabels}
-                          onNavigate={navigation.navigate}
-                          canNavigate={navigation.canNavigate}
-                          navigationTarget={navigation.target?.unitId === unit.id ? navigation.target : undefined}
-                          linkedTarget={linkedTargetNow?.unitId === unit.id ? linkedTargetNow : undefined}
-                        />
-                      )}
-                    />
-                  </section>
-                ))}
-              </main>
-              {sidePanel && (
-                <aside ref={panelColumnRef} className={panelExpanded ? 'side-panel expanded' : 'side-panel'} aria-label={sidePanel.label}>
-                  {panelExpanded && <div className="side-panel-backdrop" aria-hidden="true" onMouseDown={(event) => { event.preventDefault() }} onClick={collapsePanel} />}
-                  <div
-                    ref={panelFrameRef}
-                    className="side-panel-frame"
-                    role={panelExpanded ? 'dialog' : undefined}
-                    aria-modal={panelExpanded || undefined}
-                    aria-label={panelExpanded ? sidePanel.label : undefined}
-                    onKeyDown={keepTabInside}
-                  >
-                    <div ref={panelHeaderRef} className="side-panel-header">
-                      {panelExpanded ? (
-                        <button ref={panelCloseRef} type="button" className="link" title="Back to the column. Shortcut: Esc" onClick={collapsePanel}>
-                          Close
-                        </button>
-                      ) : (
-                        <>
-                          {!panelHidden && (
-                            <IconButton
-                              ref={panelTriggerRef}
-                              className="side-panel-expand"
-                              label={`Expand ${sidePanel.label}`}
-                              description="Open it in a wide window at full height"
-                              icon={<ExpandIcon />}
-                              onClick={expandPanel}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            className="sidebar-toggle"
-                            aria-expanded={!panelHidden}
-                            aria-controls="side-panel-content"
-                            aria-label={panelHidden ? `Show ${sidePanel.label} (${String(sidePanel.count)} open)` : `Hide ${sidePanel.label}`}
-                            title={`${panelHidden ? 'Show' : 'Hide'} ${sidePanel.label}. Shortcut: t`}
-                            onClick={togglePanel}
-                          >
-                            <SidebarIcon side="right" />
-                            {panelHidden && sidePanel.count > 0 && <span className="side-panel-count">{sidePanel.count}</span>}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    <div ref={panelContentRef} id="side-panel-content" hidden={panelHidden}>
-                      <Segmented label="Side panel" labels={PANEL_TABS} value={panelTab} onChange={choosePanelTab} />
-                      {panelTab === 'chat' ? (
-                        <AiChat reviewId={reviewId} repoId={data.repo_id} snippets={chatSnippets} onSnippetsChange={setChatSnippets} onShowLine={showCodeFromPanel} />
-                      ) : (
-                        sidePanel.content
-                      )}
-                    </div>
-                  </div>
+      <CommentChecksContext value={commentChecks.checks}>
+        <LinkScrollContext value={linkScroll}>
+          <ReviewLinkContext value={makeLink}>
+            <AskAiContext value={sidePanel ? askAi : null}>
+              <div className={`review-layout${sidePanel ? (panelHidden ? ' panel-hidden' : ' with-panel') : ''}${filesHidden ? ' files-hidden' : ''}`}>
+                <aside className="sidebar" aria-label="Files">
+                  <button type="button" className="sidebar-toggle" aria-expanded={!filesHidden} aria-controls={filesHidden ? undefined : 'file-tree'} title={filesHidden ? 'Show files' : 'Hide files'} onClick={toggleFiles}>
+                    <SidebarIcon />
+                    {!filesHidden && <span>Files</span>}
+                  </button>
+                  {!filesHidden && (
+                    <>
+                      {unitControls}
+                      <div id="file-tree">
+                        <FileTree nodes={fileTree} activePath={focusedUnit?.path} onSelect={(path) => { scrollToElement(`file-${path}`) }} />
+                      </div>
+                    </>
+                  )}
                 </aside>
-              )}
-            </div>
-          </AskAiContext>
-        </ReviewLinkContext>
-      </LinkScrollContext>
+                <main className={columns === undefined ? 'units' : 'units fixed-width'} style={{ '--unit-columns': columns, '--unit-sides': splitColumn ? 2 : 1, '--unit-gutters': splitColumn ? 1 : 2 } as CSSProperties}>
+                  {units.error && <ErrorNote message={describeError(units.error)} />}
+                  {units.data && unitList.length === 0 && <p className="muted">{emptyMessage(filter, deferredQuery, impactFilter, units.data.length)}</p>}
+                  {groups.map((group) => (
+                    <section key={group.path} id={`file-${group.path}`} className="file-section">
+                      <FileHeader reviewId={reviewId} path={group.path} oldPath={group.oldPath} complete={group.complete} actions={extensions.fileActions?.(group.path)} />
+                      <UnitTree
+                        nodes={group.tree}
+                        module={group.units.at(0)?.module ?? null}
+                        renderUnit={(unit) => (
+                          <UnitCard
+                            key={unit.id}
+                            reviewId={reviewId}
+                            repoId={data.repo_id}
+                            unit={unit}
+                            focused={focusedUnit?.id === unit.id}
+                            onFocus={focusUnit}
+                            register={register}
+                            onComment={extensions.onComment}
+                            onCommentSelectEnd={extensions.onCommentSelectEnd}
+                            renderWidgets={extensions.renderWidgets}
+                            renderGutterMarkers={extensions.renderGutterMarkers}
+                            highlightRows={extensions.highlightRows}
+                            unitLabels={extensions.unitLabels}
+                            onNavigate={navigation.navigate}
+                            canNavigate={navigation.canNavigate}
+                            navigationTarget={navigation.target?.unitId === unit.id ? navigation.target : undefined}
+                            linkedTarget={linkedTargetNow?.unitId === unit.id ? linkedTargetNow : undefined}
+                          />
+                        )}
+                      />
+                    </section>
+                  ))}
+                </main>
+                {sidePanel && (
+                  <aside ref={panelColumnRef} className={panelExpanded ? 'side-panel expanded' : 'side-panel'} aria-label={sidePanel.label}>
+                    {panelExpanded && <div className="side-panel-backdrop" aria-hidden="true" onMouseDown={(event) => { event.preventDefault() }} onClick={collapsePanel} />}
+                    <div
+                      ref={panelFrameRef}
+                      className="side-panel-frame"
+                      role={panelExpanded ? 'dialog' : undefined}
+                      aria-modal={panelExpanded || undefined}
+                      aria-label={panelExpanded ? sidePanel.label : undefined}
+                      onKeyDown={keepTabInside}
+                    >
+                      <div ref={panelHeaderRef} className="side-panel-header">
+                        {panelExpanded ? (
+                          <button ref={panelCloseRef} type="button" className="link" title="Back to the column. Shortcut: Esc" onClick={collapsePanel}>
+                            Close
+                          </button>
+                        ) : (
+                          <>
+                            {!panelHidden && (
+                              <IconButton
+                                ref={panelTriggerRef}
+                                className="side-panel-expand"
+                                label={`Expand ${sidePanel.label}`}
+                                description="Open it in a wide window at full height"
+                                icon={<ExpandIcon />}
+                                onClick={expandPanel}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              className="sidebar-toggle"
+                              aria-expanded={!panelHidden}
+                              aria-controls="side-panel-content"
+                              aria-label={panelHidden ? `Show ${sidePanel.label} (${String(sidePanel.count)} open)` : `Hide ${sidePanel.label}`}
+                              title={`${panelHidden ? 'Show' : 'Hide'} ${sidePanel.label}. Shortcut: t`}
+                              onClick={togglePanel}
+                            >
+                              <SidebarIcon side="right" />
+                              {panelHidden && sidePanel.count > 0 && <span className="side-panel-count">{sidePanel.count}</span>}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <div ref={panelContentRef} id="side-panel-content" hidden={panelHidden}>
+                        <Segmented label="Side panel" labels={PANEL_TABS} value={panelTab} onChange={choosePanelTab} />
+                        {panelTab === 'chat' ? (
+                          <AiChat reviewId={reviewId} repoId={data.repo_id} snippets={chatSnippets} onSnippetsChange={setChatSnippets} onShowLine={showCodeFromPanel} />
+                        ) : (
+                          sidePanel.content
+                        )}
+                      </div>
+                    </div>
+                  </aside>
+                )}
+              </div>
+            </AskAiContext>
+          </ReviewLinkContext>
+        </LinkScrollContext>
+      </CommentChecksContext>
       {navigation.element}
     </div>
   )
