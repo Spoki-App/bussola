@@ -527,11 +527,11 @@ textarea {
 
 .review-tab .course.line {
   position: absolute;
-  right: 8px;
-  bottom: 2px;
-  left: 8px;
+  right: -1px;
+  bottom: -1px;
+  left: -1px;
   height: 3px;
-  border-radius: 1.5px;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
 }
 
 .review-tab-mark {
