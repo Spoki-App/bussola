@@ -19,6 +19,7 @@ from bussola.api.state import app_state
 from bussola.api.views import forge_status_out, merge_options_out, publish_out, pull_request_out
 from bussola.forge.assets import AssetCache
 from bussola.forge.base import MergeRequest
+from bussola.forge.exchange import exchange_lock
 from bussola.forge.links import ForgeOverview, forge_overview, link_pull_request, review_repository
 from bussola.forge.merge import merge_pull_request, review_merge_options
 from bussola.forge.publish import ReviewVerdict, pending_comment_count, publish_comments, require_link
@@ -64,16 +65,18 @@ def mentions(context: ContextDep, request: Request) -> list[str]:
 
 @router.post("/reviews/{review_id}/forge/sync")
 def sync(context: ContextDep, request: Request) -> ConversationSyncOut:
-    result = sync_conversation(context, app_state(request).forge, require_link(context))
-    context.store.commit()
+    with exchange_lock(context.review.id):
+        result = sync_conversation(context, app_state(request).forge, require_link(context))
+        context.store.commit()
     return ConversationSyncOut(changes=result.changes, new_commits=result.new_commits, state=result.state)
 
 
 @router.post("/reviews/{review_id}/forge/review")
 def submit_review(body: ReviewSubmitIn, context: ContextDep, request: Request) -> ReviewSubmitOut:
     revision = resolve_revision(context, None)
-    result = publish_comments(context, app_state(request).forge, revision, ReviewVerdict(body.event, body.body))
-    context.store.commit()
+    with exchange_lock(context.review.id):
+        result = publish_comments(context, app_state(request).forge, revision, ReviewVerdict(body.event, body.body))
+        context.store.commit()
     return ReviewSubmitOut(event=body.event, published=publish_out(result), unsent_comments=pending_comment_count(context, revision))
 
 
@@ -85,8 +88,9 @@ def get_merge_options(context: ContextDep, request: Request) -> MergeOptionsOut:
 @router.post("/reviews/{review_id}/forge/merge")
 def merge(body: MergeIn, context: ContextDep, request: Request) -> MergeOut:
     merge_request = MergeRequest(body.method, body.head_sha, body.title, body.message)
-    outcome = merge_pull_request(context, app_state(request).forge, require_link(context), merge_request, body.delete_branch)
-    context.store.commit()
+    with exchange_lock(context.review.id):
+        outcome = merge_pull_request(context, app_state(request).forge, require_link(context), merge_request, body.delete_branch)
+        context.store.commit()
     return MergeOut(**asdict(outcome))
 
 

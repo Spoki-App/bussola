@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { getJson, postJson, putJson } from './client'
 import { invalidate, keys, useInvalidatingMutation } from './hooks'
@@ -48,14 +48,23 @@ export function useSubmitReview(reviewId: number) {
   })
 }
 
+function refreshSynced(client: QueryClient, reviewId: number, result: ConversationSync) {
+  const stale = result.changes > 0 ? [keys.review(reviewId), keys.units(reviewId), threadsKey(reviewId), forgeKey(reviewId)] : [keys.review(reviewId)]
+  return invalidate(client, stale)
+}
+
+export async function applyGitHubSync(client: QueryClient, reviewId: number, result: ConversationSync): Promise<void> {
+  client.setQueriesData<ConversationSync>({ queryKey: githubSyncKey(reviewId) }, result)
+  await refreshSynced(client, reviewId, result)
+}
+
 export function useGitHubSync(reviewId: number, headSha: string | undefined) {
   const client = useQueryClient()
   return useQuery({
     queryKey: [...githubSyncKey(reviewId), headSha],
     queryFn: async () => {
       const result = await postJson<ConversationSync>(`/reviews/${String(reviewId)}/forge/sync`)
-      const stale = result.changes > 0 ? [keys.review(reviewId), keys.units(reviewId), threadsKey(reviewId), forgeKey(reviewId)] : [keys.review(reviewId)]
-      await invalidate(client, stale)
+      await refreshSynced(client, reviewId, result)
       return result
     },
     enabled: headSha !== undefined,
