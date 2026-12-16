@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { EMPTY_TABS, MAX_CLOSED_TABS, lastClosed, neighbourOf, parseTabList, steppedTab, touched, warmReviews, withLabel, withTab, withoutTab, type TabList } from './tabList'
+import { EMPTY_TABS, MAX_CLOSED_TABS, lastClosed, neighbourOf, parseTabList, steppedTab, touched, warmReviews, withLabel, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList } from './tabList'
 
 function opened(...reviewIds: number[]): TabList {
   return reviewIds.reduce(withTab, EMPTY_TABS)
@@ -86,5 +86,30 @@ describe('warm reviews', () => {
   it('keeps only recently used open tabs when no review is shown', () => {
     expect(warmReviews([3, 2, 1], new Set([1, 2, 3]), null, 2)).toEqual(new Set([3, 2]))
     expect(warmReviews([3, 2, 1], new Set(), null, 2)).toEqual(new Set())
+  })
+})
+
+function tab(reviewId: number): ReviewTab {
+  return { reviewId, label: '' }
+}
+
+describe('moving tabs', () => {
+  const list = { tabs: [tab(1), tab(2), tab(3)], closed: [tab(5)] }
+
+  it('puts a tab from elsewhere at the given place, taking it off the closed ones', () => {
+    expect(withTabAt(list, { reviewId: 4, label: 'demo#4' }, 1).tabs.map((open) => open.reviewId)).toEqual([1, 4, 2, 3])
+    expect(withTabAt(list, tab(5), 9)).toEqual({ tabs: [tab(1), tab(2), tab(3), tab(5)], closed: [] })
+  })
+
+  it('moves an open tab forwards and backwards, and leaves the list alone when it stays put', () => {
+    expect(withTabAt(list, tab(1), 3).tabs.map((open) => open.reviewId)).toEqual([2, 3, 1])
+    expect(withTabAt(list, tab(3), 0).tabs.map((open) => open.reviewId)).toEqual([3, 1, 2])
+    expect(withTabAt(list, tab(2), 1)).toBe(list)
+    expect(withTabAt(list, tab(2), 2)).toBe(list)
+  })
+
+  it('takes away a tab that moved, without listing it as closed', () => {
+    expect(withoutMovedTab(list, 2)).toEqual({ tabs: [tab(1), tab(3)], closed: [tab(5)] })
+    expect(withoutMovedTab(list, 7)).toBe(list)
   })
 })

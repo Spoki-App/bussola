@@ -10,6 +10,7 @@ import { reviewIdFromPath, usePathname } from './navigation'
 import { pullRequestUrlFromPath } from './review/pullRequestLink'
 import { useTabbedDisplay } from './tabs/displayMode'
 import { ReviewTabs } from './tabs/ReviewTabs'
+import { useTabDropInWindow } from './tabs/tabDrag'
 import { useReviewTabs } from './tabs/useReviewTabs'
 
 function stepUnlessModal(step: (direction: 1 | -1) => void, direction: 1 | -1) {
@@ -25,7 +26,8 @@ export default function App() {
   const pullRequestUrl = pullRequestUrlFromPath(pathname)
   const inAppTabs = !useTabbedDisplay()
   const tabs = useReviewTabs(reviewId, inAppTabs)
-  const showTabs = inAppTabs && (tabs.list.tabs.length > 0 || tabs.list.closed.length > 0)
+  const dropping = useTabDropInWindow(inAppTabs ? tabs.drop : null, tabs.list.tabs.length)
+  const showTabs = inAppTabs && (tabs.list.tabs.length > 0 || tabs.list.closed.length > 0 || dropping)
   useKeyboardShortcuts(showTabs ? { '[': () => { stepUnlessModal(tabs.step, -1) }, ']': () => { stepUnlessModal(tabs.step, 1) } } : {})
 
   return (
@@ -35,7 +37,7 @@ export default function App() {
           <img src="/favicon.svg" alt="" width="22" height="22" />
           bussola
         </Link>
-        {showTabs ? <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} /> : <span className="spacer" />}
+        {showTabs ? <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} dropping={dropping} /> : <span className="spacer" />}
         {me.data && <span className="who" title={me.data.email}>{me.data.name}</span>}
         <SettingsButton />
       </header>

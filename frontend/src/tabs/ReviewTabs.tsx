@@ -1,8 +1,9 @@
-import type { MouseEvent } from 'react'
+import { useRef, useState, type DragEvent, type MouseEvent } from 'react'
 
 import { Icon, IconButton } from '../components/IconButton'
 import { Link } from '../Link'
 import { navigate, reviewPath } from '../navigation'
+import { carriesTab, dropIndex, endTabDrag, readDraggedTab, startTabDrag, type DraggedTab } from './tabDrag'
 import { lastClosed, type ReviewTab, type TabList } from './tabList'
 
 interface Props {
@@ -10,6 +11,8 @@ interface Props {
   activeId: number | null
   onClose: (reviewId: number) => void
   onReopen: () => void
+  onDrop: (dragged: DraggedTab, index: number) => void
+  dropping?: boolean
 }
 
 function tabLabel(tab: ReviewTab): string {
@@ -44,20 +47,77 @@ function ReopenIcon() {
   )
 }
 
-export function ReviewTabs({ list, activeId, onClose, onReopen }: Props) {
+function tabClass(active: boolean, index: number, dropAt: number | null, count: number): string {
+  return [
+    'review-tab',
+    active ? 'active' : '',
+    dropAt === index ? 'drop-before' : '',
+    dropAt === count && index === count - 1 ? 'drop-after' : '',
+  ].filter(Boolean).join(' ')
+}
+
+export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, dropping = false }: Props) {
   const reopenable = lastClosed(list)
+  const strip = useRef<HTMLUListElement>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+  const count = list.tabs.length
+
+  const indexAt = (x: number) => {
+    const items = strip.current ? Array.from(strip.current.children) : []
+    return dropIndex(items.map((item) => {
+      const box = item.getBoundingClientRect()
+      return box.left + box.width / 2
+    }), x)
+  }
+
+  const dragOver = (event: DragEvent) => {
+    if (!carriesTab(event.dataTransfer)) {
+      return
+    }
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setDropAt(indexAt(event.clientX))
+  }
+
+  const drop = (event: DragEvent) => {
+    setDropAt(null)
+    if (!carriesTab(event.dataTransfer)) {
+      return
+    }
+    event.preventDefault()
+    const dragged = readDraggedTab(event.dataTransfer)
+    if (dragged) {
+      onDrop(dragged, indexAt(event.clientX))
+    }
+  }
+
   return (
-    <nav className="review-tabs" aria-label="Open reviews">
-      <ul>
-        {list.tabs.map((tab) => {
+    <nav
+      className={dropping || dropAt !== null ? 'review-tabs dropping' : 'review-tabs'}
+      aria-label="Open reviews"
+      onDragOver={dragOver}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setDropAt(null)
+        }
+      }}
+      onDrop={drop}
+    >
+      <ul ref={strip}>
+        {list.tabs.map((tab, index) => {
           const active = tab.reviewId === activeId
           const label = tabLabel(tab)
           return (
-            <li key={tab.reviewId} className={active ? 'review-tab active' : 'review-tab'}>
+            <li key={tab.reviewId} className={tabClass(active, index, dropAt, count)}>
               <a
                 href={reviewPath(tab.reviewId)}
                 aria-current={active ? 'page' : undefined}
                 title={label}
+                onDragStart={(event) => { startTabDrag(event.dataTransfer, tab) }}
+                onDragEnd={() => {
+                  endTabDrag()
+                  setDropAt(null)
+                }}
                 onClick={(event) => {
                   if (isPlainClick(event)) {
                     event.preventDefault()

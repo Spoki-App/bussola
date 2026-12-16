@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { navigate, reviewIdFromPath, reviewPath, usePathname } from '../navigation'
 import { setDisplayMode } from '../test/matchMedia'
@@ -8,16 +8,22 @@ import { useTabbedDisplay } from './displayMode'
 import { reviewIdOfKey } from './reviewCache'
 import { ReviewLink } from './ReviewLink'
 import { ReviewTabs } from './ReviewTabs'
+import { TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import { WARM_TABS, useReviewTabs } from './useReviewTabs'
+
+if (!('DragEvent' in window)) {
+  Object.defineProperty(window, 'DragEvent', { value: class DragEvent extends MouseEvent {}, configurable: true })
+}
 
 function Harness({ store }: { store: TabStore }) {
   const reviewId = reviewIdFromPath(usePathname())
   const inApp = !useTabbedDisplay()
   const tabs = useReviewTabs(reviewId, inApp, store)
+  const dropping = useTabDropInWindow(inApp ? tabs.drop : null, tabs.list.tabs.length)
   return (
     <>
-      {inApp && <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} />}
+      {inApp && <ReviewTabs list={tabs.list} activeId={reviewId} onClose={tabs.close} onReopen={tabs.reopen} onDrop={tabs.drop} dropping={dropping} />}
       <output aria-label="page">{reviewId === null ? 'home' : `review ${String(reviewId)}`}</output>
       <ReviewLink reviewId={7}>Open review 7</ReviewLink>
     </>
@@ -40,6 +46,44 @@ function visit(reviewId: number) {
 function shownTabs(): string[] {
   const bar = screen.queryByRole('navigation', { name: 'Open reviews' })
   return bar ? within(bar).queryAllByRole('listitem').map((item) => within(item).getByRole('link').textContent) : []
+}
+
+function transfer(entries: Record<string, string> = {}) {
+  const data = new Map(Object.entries(entries))
+  return {
+    get types() {
+      return [...data.keys()]
+    },
+    getData: (type: string) => data.get(type) ?? '',
+    setData: (type: string, value: string) => { data.set(type, value) },
+    dropEffect: 'none',
+    effectAllowed: 'all',
+  }
+}
+
+function fromWindow(source: string, reviewId: number, label = '') {
+  return transfer({ [TAB_DRAG_TYPE]: JSON.stringify({ tab: { reviewId, label }, source }) })
+}
+
+function tabBar(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Open reviews' })
+}
+
+function layOutTabs() {
+  within(tabBar()).getAllByRole('listitem').forEach((item, index) => {
+    vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: index * 100, y: 0, width: 100, height: 30 }))
+  })
+}
+
+function listen() {
+  const messages: unknown[] = []
+  const channel = new BroadcastChannel(TAB_CHANNEL)
+  channel.onmessage = (event: MessageEvent) => { messages.push(event.data) }
+  return { messages, close: () => { channel.close() } }
+}
+
+function settle() {
+  return act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 }
 
 function page(): string {
@@ -226,5 +270,100 @@ describe('review tabs', () => {
 
     expect(screen.getByRole('link', { name: 'Open review 7' })).not.toHaveAttribute('target')
     expect(shownTabs()).toEqual(['Review 3'])
+  })
+})
+
+describe('dragging review tabs between windows', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    act(() => { navigate('/') })
+  })
+
+  it('places a tab dropped from another window where it is dropped, shows it, and tells that window', async () => {
+    const other = listen()
+    renderTabs()
+    visit(1)
+    visit(2)
+    layOutTabs()
+
+    fireEvent.dragOver(tabBar(), { dataTransfer: fromWindow('other', 5, 'demo#5 Fix totals'), clientX: 120 })
+
+    expect(within(tabBar()).getAllByRole('listitem')[1]).toHaveClass('drop-before')
+
+    fireEvent.drop(tabBar(), { dataTransfer: fromWindow('other', 5, 'demo#5 Fix totals'), clientX: 120 })
+
+    expect(shownTabs()).toEqual(['Review 1', 'demo#5 Fix totals', 'Review 2'])
+    expect(page()).toBe('review 5')
+    expect(tabBar()).not.toHaveClass('dropping')
+    await waitFor(() => { expect(other.messages).toEqual([{ reviewId: 5, source: 'other' }]) })
+    other.close()
+  })
+
+  it('takes away a tab moved to another window without offering to reopen it', async () => {
+    renderTabs()
+    visit(1)
+    visit(2)
+    const elsewhere = new BroadcastChannel(TAB_CHANNEL)
+
+    elsewhere.postMessage({ reviewId: 1, source: 'other' })
+    await settle()
+
+    expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
+
+    elsewhere.postMessage({ reviewId: 2, source: windowId })
+    await waitFor(() => { expect(shownTabs()).toEqual(['Review 1']) })
+
+    expect(page()).toBe('review 1')
+    expect(screen.queryByRole('button', { name: 'Reopen closed tab' })).not.toBeInTheDocument()
+    elsewhere.close()
+  })
+
+  it('moves a tab along the bar of its own window, staying on the same review and telling no other window', async () => {
+    const others = listen()
+    renderTabs()
+    visit(1)
+    visit(2)
+    visit(3)
+    layOutTabs()
+    const dragged = transfer()
+
+    fireEvent.dragStart(screen.getByRole('link', { name: 'Review 3' }), { dataTransfer: dragged })
+    fireEvent.dragOver(document.body, { dataTransfer: dragged })
+
+    expect(tabBar()).not.toHaveClass('dropping')
+
+    fireEvent.drop(tabBar(), { dataTransfer: dragged, clientX: 10 })
+    fireEvent.dragEnd(screen.getByRole('link', { name: 'Review 3' }), { dataTransfer: dragged })
+    await settle()
+
+    expect(shownTabs()).toEqual(['Review 3', 'Review 1', 'Review 2'])
+    expect(page()).toBe('review 3')
+    expect(others.messages).toEqual([])
+    others.close()
+  })
+
+  it('takes a tab dropped anywhere in a window without tabs, marking the bar while the tab is over the window', () => {
+    renderTabs()
+
+    fireEvent.dragOver(document.body, { dataTransfer: fromWindow('other', 5) })
+
+    expect(tabBar()).toHaveClass('dropping')
+
+    fireEvent.drop(document.body, { dataTransfer: fromWindow('other', 5) })
+
+    expect(shownTabs()).toEqual(['Review 5'])
+    expect(page()).toBe('review 5')
+    expect(tabBar()).not.toHaveClass('dropping')
+  })
+
+  it('ignores what is dragged in from other programs', () => {
+    renderTabs()
+    visit(1)
+
+    fireEvent.dragOver(document.body, { dataTransfer: transfer({ 'text/uri-list': 'https://example.com' }) })
+    fireEvent.drop(tabBar(), { dataTransfer: transfer({ 'text/uri-list': 'https://example.com' }) })
+
+    expect(tabBar()).not.toHaveClass('dropping')
+    expect(shownTabs()).toEqual(['Review 1'])
   })
 })
