@@ -26,15 +26,16 @@ interface CourseProps {
   counts: Record<UnitState, number>
   percent: number
   label: string
+  line?: boolean
 }
 
-export function CourseStrip({ counts, percent, label }: CourseProps) {
+export function CourseStrip({ counts, percent, label, line = false }: CourseProps) {
   const states = COURSE_ORDER.filter((state) => counts[state] > 0)
   const total = states.reduce((sum, state) => sum + counts[state], 0)
-  const ticks = total <= TICK_LIMIT
+  const ticks = !line && total <= TICK_LIMIT
   return (
     <div
-      className={`course${ticks ? ' ticks' : ''}`}
+      className={`course${ticks ? ' ticks' : ''}${line ? ' line' : ''}`}
       role="progressbar"
       aria-valuenow={percent}
       aria-valuemin={0}

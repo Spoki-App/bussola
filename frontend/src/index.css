@@ -525,6 +525,40 @@ textarea {
   text-decoration: none;
 }
 
+.review-tab .course.line {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  left: -1px;
+  height: 3px;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+}
+
+.review-tab-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.review-tab-mark svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.review-tab-mark.threads {
+  color: var(--muted);
+}
+
+.review-tab-mark.sync {
+  color: var(--accent);
+}
+
 .review-tab-close .action-icon {
   width: 13px;
   height: 13px;

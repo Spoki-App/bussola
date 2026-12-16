@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { EMPTY_TABS, MAX_CLOSED_TABS, lastClosed, neighbourOf, parseTabList, steppedTab, touched, warmReviews, withLabel, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList } from './tabList'
+import { EMPTY_TABS, MAX_CLOSED_TABS, lastClosed, neighbourOf, parseTabList, steppedTab, touched, warmReviews, withLabel, withStatus, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList, type TabStatus } from './tabList'
 
 function opened(...reviewIds: number[]): TabList {
   return reviewIds.reduce(withTab, EMPTY_TABS)
@@ -111,5 +111,33 @@ describe('moving tabs', () => {
   it('takes away a tab that moved, without listing it as closed', () => {
     expect(withoutMovedTab(list, 2)).toEqual({ tabs: [tab(1), tab(3)], closed: [tab(5)] })
     expect(withoutMovedTab(list, 7)).toBe(list)
+  })
+})
+
+const STATUS: TabStatus = {
+  counts: { new: 1, changed: 2, partial: 0, removed: 0, approved: 3, approved_moved: 0 },
+  approved: 3,
+  total: 6,
+  openThreads: 2,
+  toSend: 1,
+  newCommits: false,
+  pullRequest: true,
+}
+
+describe('tab status', () => {
+  it('keeps the last known status of an open tab, and changes nothing when it is the same', () => {
+    const list = opened(1, 2)
+    const known = withStatus(list, 2, STATUS)
+
+    expect(known.tabs[1]).toEqual({ reviewId: 2, label: '', status: STATUS })
+    expect(withStatus(known, 2, { ...STATUS, counts: { ...STATUS.counts } })).toBe(known)
+    expect(withStatus(known, 2, { ...STATUS, openThreads: 0 }).tabs[1].status?.openThreads).toBe(0)
+    expect(withStatus(list, 7, STATUS)).toBe(list)
+  })
+
+  it('reads a stored status back and drops one that is not valid', () => {
+    expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: STATUS }] }).tabs).toEqual([{ reviewId: 2, label: 'x', status: STATUS }])
+    expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: { ...STATUS, toSend: -1 } }] }).tabs).toEqual([{ reviewId: 2, label: 'x' }])
+    expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: { ...STATUS, counts: { new: 1 } } }] }).tabs).toEqual([{ reviewId: 2, label: 'x' }])
   })
 })

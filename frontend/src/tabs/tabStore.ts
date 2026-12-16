@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-import { EMPTY_TABS, lastClosed, withLabel, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList } from './tabList'
+import { EMPTY_TABS, lastClosed, withLabel, withStatus, withTab, withTabAt, withoutMovedTab, withoutTab, type ReviewTab, type TabList, type TabStatus } from './tabList'
 import { loadWindowTabs, saveWindowTabs } from './windowTabs'
 
 export { TABS_KEY } from './windowTabs'
@@ -25,6 +25,7 @@ export interface TabStore {
   place: (tab: ReviewTab, index: number) => void
   release: (reviewId: number) => void
   label: (reviewId: number, label: string) => void
+  status: (reviewId: number, status: TabStatus) => void
   reopen: () => ReviewTab | undefined
   view: (reviewId: number) => TabView
   remember: (reviewId: number, view: Partial<TabView>) => void
@@ -62,6 +63,7 @@ export function createTabStore(load: () => TabList = loadWindowTabs, save: (list
     place: (tab, index) => { change(withTabAt(current(), tab, index)) },
     release: (reviewId) => { change(withoutMovedTab(current(), reviewId)) },
     label: (reviewId, label) => { change(withLabel(current(), reviewId, label)) },
+    status: (reviewId, status) => { change(withStatus(current(), reviewId, status)) },
     reopen: () => {
       const tab = lastClosed(current())
       if (tab) {
