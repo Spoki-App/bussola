@@ -4,6 +4,8 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 
 - When a pull request gets new commits while you have comments not sent yet, **Get new commits without sending** brings in the commits and the comments of GitHub and keeps yours. The review then says how many of them were written before the latest commits, and **Check with AI** asks the AI provider whether each one is still relevant, addressed by the new code or unclear, with a short reason shown in the header and next to the comment. It changes and sends no comment ([#220](https://github.com/Spoki-App/bussola/issues/220)).
