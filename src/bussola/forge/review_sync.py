@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from bussola.errors import ConflictError, InvalidRequestError
 from bussola.forge.base import ForgeAdapter, ForgeError
 from bussola.forge.conversation import import_conversation
+from bussola.forge.exchange import exchange_lock
 from bussola.forge.heads import HeadMismatchError
 from bussola.forge.publish import PublishResult, pending_comment_count, publish_comments
 from bussola.forge.pulls import ForgeSession, is_pull_request_review, require_remote, same_repository, sync_review
@@ -85,7 +86,10 @@ def sync_links(session: ForgeSession, links: list[ForgeLink]) -> SyncResult:
         if review is None or not same_repository(link.repository, remote.repository):
             continue
         try:
-            if fetch_and_refresh(ReviewContext(session.store, review, session.reviewer), session.adapter, session.git_repo) is None:
+            with exchange_lock(review.id):
+                refreshed = fetch_and_refresh(ReviewContext(session.store, review, session.reviewer), session.adapter, session.git_repo)
+                session.store.commit()
+            if refreshed is None:
                 closed += 1
             else:
                 updated += 1

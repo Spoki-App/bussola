@@ -54,6 +54,10 @@ class FakeGh:
     def api_posts(self, fragment: str) -> list[dict[str, Any]]:
         return [call for call in self.calls() if call["args"][0] == "api" and any(fragment in arg for arg in call["args"]) and call["input"] is not None]
 
+    def announce(self, event_type: str) -> None:
+        with self.state_path.with_name("gh-events.jsonl").open("a") as events:
+            events.write(json.dumps({"specversion": "1.0", "type": event_type}) + "\n")
+
     def clear_log(self) -> None:
         self.log_path.unlink(missing_ok=True)
 

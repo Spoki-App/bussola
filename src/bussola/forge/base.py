@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
@@ -184,6 +184,17 @@ class MergeRequest:
     message: str = ""
 
 
+class PullSignal(StrEnum):
+    LISTENING = "listening"
+    CHANGED = "changed"
+    SILENT = "silent"
+    UNSUPPORTED = "unsupported"
+
+
+class PullListener(Protocol):
+    def stop(self) -> None: ...
+
+
 class ForgeAdapter(Protocol):
     provider: str
 
@@ -208,3 +219,4 @@ class ForgeAdapter(Protocol):
     def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> None: ...
     def delete_branch(self, branch: HeadBranch) -> None: ...
     def can_reply(self, remote_id: str | None) -> bool: ...
+    def listen(self, repository: str, number: int, on_signal: Callable[[PullSignal], None]) -> PullListener: ...

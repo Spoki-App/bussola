@@ -8,6 +8,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 - Drag a tab from the top bar of one window to the top bar of another to move it there, at the place you drop it. The window it left closes it without listing it under **Reopen closed tab**, and a window with no tabs takes a tab dropped anywhere in it. Dragging a tab along the bar of its own window changes its place ([#214](https://github.com/Spoki-App/bussola/issues/214)).
 - Each tab shows the progress of its review as a thin line along its bottom edge, in the colors of the progress bar of the summary, an icon when the review has open threads and one when it needs a sync, for comments not yet sent or new commits on GitHub. Tabs not on screen are checked every three minutes while the window is in view, asking GitHub only for pull requests ([#217](https://github.com/Spoki-App/bussola/issues/217)).
+- A push, a review or a comment on a line, and a merge or a close on GitHub reach the open reviews within a few seconds, on their tabs and on the page. bussola listens for them with `gh event listen`, a preview of the GitHub CLI (2.105 or later) that GitHub enables per account. Where it is not available the check every three minutes goes on as before. Comments being sent from bussola are no longer at risk of being imported back as new ones by a sync running at the same time ([#219](https://github.com/Spoki-App/bussola/issues/219)).
 
 ### Fixed
 
