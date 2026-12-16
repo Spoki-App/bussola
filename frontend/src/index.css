@@ -543,6 +543,10 @@ textarea {
   align-items: center;
 }
 
+li + .review-tab-group {
+  margin-left: 8px;
+}
+
 .review-tab-group button {
   min-width: 18px;
   max-width: 160px;
@@ -576,6 +580,22 @@ textarea {
 
 .review-tab.grouped.active {
   box-shadow: inset 0 2px 0 var(--group-color), var(--shadow-lift);
+}
+
+.review-tab.grouped + .review-tab.grouped {
+  margin-left: -5px;
+}
+
+.review-tab.grouped + .review-tab.grouped,
+.review-tab.grouped + .review-tab.grouped .course.line {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.review-tab.grouped:has(+ .review-tab.grouped),
+.review-tab.grouped:has(+ .review-tab.grouped) .course.line {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .tab-menu {
