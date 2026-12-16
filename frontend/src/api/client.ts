@@ -1,3 +1,5 @@
+import { INVALID_TOKEN_CODE, markSignedOut } from './session'
+
 const API_BASE = '/api'
 
 export class ApiError extends Error {
@@ -24,7 +26,11 @@ async function send<T>(method: string, path: string, contentType?: string, body?
     ...(signal ? { signal } : {}),
   })
   if (!response.ok) {
-    throw await apiError(response)
+    const error = await apiError(response)
+    if (isSignedOut(error)) {
+      markSignedOut()
+    }
+    throw error
   }
   return (await response.json()) as T
 }
@@ -56,9 +62,13 @@ export const putJson = <T>(path: string, body: unknown) => request<T>('PUT', pat
 export const postFile = <T>(path: string, file: Blob) => send<T>('POST', path, file.type || 'application/octet-stream', file)
 export const deleteJson = <T>(path: string) => request<T>('DELETE', path)
 
+export function isSignedOut(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === INVALID_TOKEN_CODE
+}
+
 export function describeError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 403) {
-    return 'Not authorized. Open bussola with the link printed by `bussola serve`.'
+  if (isSignedOut(error)) {
+    return 'This window is signed out of bussola. Open the pull request link you came from again, or follow the steps at the top of the page.'
   }
   return error instanceof Error ? error.message : 'Unexpected error'
 }

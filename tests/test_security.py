@@ -103,3 +103,45 @@ def test_option_like_refs_are_rejected_by_the_api(tmp_path: Path, git_repo: GitF
     assert response.status_code == 400
     assert "Not a valid commit reference" in response.json()["detail"]
     assert not target.exists()
+
+
+@pytest.fixture
+def page_client(tmp_path: Path) -> TestClient:
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><title>bussola</title>")
+    (static / "favicon.svg").write_text("<svg/>")
+    settings = AppSettings(data_dir=tmp_path / "data", static_dir=static, token=TOKEN, allowed_hosts=allowed_hosts_for("127.0.0.1", PORT), port=PORT)
+    return TestClient(create_app(settings), base_url=BASE_URL)
+
+
+def test_opening_a_page_while_signed_in_renews_the_session_cookie(page_client: TestClient) -> None:
+    page_client.cookies.set(TOKEN_COOKIE, TOKEN)
+
+    cookie = page_client.get("/reviews/3").headers["set-cookie"]
+
+    assert f"{TOKEN_COOKIE}={TOKEN}" in cookie
+    assert f"Max-Age={TOKEN_COOKIE_MAX_AGE_SECONDS}" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=strict" in cookie
+
+
+def test_the_session_cookie_is_renewed_only_for_pages_of_a_signed_in_browser(page_client: TestClient) -> None:
+    assert "set-cookie" not in page_client.get("/reviews/3").headers
+    page_client.cookies.set(TOKEN_COOKIE, "old-token")
+    assert "set-cookie" not in page_client.get("/reviews/3").headers
+    page_client.cookies.set(TOKEN_COOKIE, TOKEN)
+    assert "set-cookie" not in page_client.get("/favicon.svg").headers
+    assert "set-cookie" not in page_client.get("/api/health").headers
+
+
+def test_a_missing_session_says_so_with_its_own_code(client: TestClient) -> None:
+    response = client.get("/api/health")
+
+    assert response.json() == {"detail": "Missing or invalid session token", "code": "invalid_token"}
+
+
+def test_a_foreign_host_is_not_reported_as_a_missing_session(client: TestClient) -> None:
+    response = client.get("/api/health", headers={"host": f"evil.example:{PORT}"})
+
+    assert "code" not in response.json()

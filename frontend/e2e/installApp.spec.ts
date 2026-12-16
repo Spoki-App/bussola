@@ -22,8 +22,9 @@ test('the app explains how to start bussola while the server is down, then reloa
   await page.reload()
 
   await expect(page.getByRole('heading', { name: 'bussola is not running' })).toBeVisible()
+  await expect(page.getByText('If you opened bussola from a pull request link')).toContainText('open that link again: it starts bussola. No terminal is needed.')
   await expect(page.getByText(`bussola serve --port ${String(E2E_PORT)}`)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'bussola:// link' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'bussola home page from a link' })).toHaveCount(0)
 
   let otherServerAnswers = 0
   await page.evaluate(() => Object.assign(window, { notReloaded: true }))

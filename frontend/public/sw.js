@@ -24,7 +24,8 @@ const OFFLINE_PAGE = `<!doctype html>
   <body>
     <main>
       <h1>bussola is not running</h1>
-      <p>Start it in a terminal with <code id="command">bussola serve</code><span id="link">, or open a <a href="bussola://">bussola:// link</a> if you ran <code>bussola install-handler</code></span>.</p>
+      <p>If you opened bussola from a pull request link, a <code>bussola://</code> link or a <code>https://bussola.spoki.com/</code> link, open that link again: it starts bussola. No terminal is needed.</p>
+      <p>Otherwise start it in a terminal with <code id="command">bussola serve</code><span id="link">, or open the <a href="bussola://">bussola home page from a link</a> if you ran <code>bussola install-handler</code></span>.</p>
       <p class="muted">This page reloads by itself once bussola is running.</p>
     </main>
     <script>

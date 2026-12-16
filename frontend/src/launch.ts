@@ -1,3 +1,4 @@
+import { signInWith } from './api/session'
 import { navigate } from './navigation'
 import { isTabbedDisplay } from './tabs/displayMode'
 
@@ -23,16 +24,36 @@ export function launchedPath(targetURL: string, current: Place): string | null {
   return path === `${current.pathname}${current.search}${current.hash}` ? null : path
 }
 
-export function followLaunches(queue: LaunchQueue | undefined = (window as { launchQueue?: LaunchQueue }).launchQueue) {
+export function launchToken(targetURL: string, origin: string): string | null {
+  const target = new URL(targetURL, origin)
+  return target.origin === origin ? target.searchParams.get(TOKEN_PARAM) : null
+}
+
+export function followLaunches(
+  queue: LaunchQueue | undefined = (window as { launchQueue?: LaunchQueue }).launchQueue,
+  signIn: (token: string) => Promise<void> = signInWith,
+) {
   queue?.setConsumer(({ targetURL }) => {
-    const path = targetURL ? launchedPath(targetURL, window.location) : null
-    if (path === null) {
+    if (!targetURL) {
       return
     }
-    if (isTabbedDisplay()) {
-      window.open(path, '_blank', 'noopener')
+    const token = launchToken(targetURL, window.location.origin)
+    if (token) {
+      void signIn(token).then(() => { openLaunched(targetURL) })
     } else {
-      navigate(path)
+      openLaunched(targetURL)
     }
   })
+}
+
+function openLaunched(targetURL: string) {
+  const path = launchedPath(targetURL, window.location)
+  if (path === null) {
+    return
+  }
+  if (isTabbedDisplay()) {
+    window.open(path, '_blank', 'noopener')
+  } else {
+    navigate(path)
+  }
 }

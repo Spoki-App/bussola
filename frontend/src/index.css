@@ -3911,6 +3911,44 @@ button.danger {
   font-weight: 650;
 }
 
+.signed-out {
+  padding: 12px var(--page-inset) 14px;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+  font-size: 13px;
+}
+
+.signed-out h2 {
+  margin: 0 0 4px;
+  color: var(--danger);
+  font-size: 15px;
+}
+
+.signed-out p,
+.signed-out ol {
+  max-width: 72ch;
+  margin: 4px 0;
+}
+
+.signed-out ol {
+  padding-left: 20px;
+}
+
+.signed-out li + li {
+  margin-top: 4px;
+}
+
+.signed-out code {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.signed-out-note {
+  color: var(--muted);
+}
+
 .update-notice {
   display: flex;
   flex-wrap: wrap;
