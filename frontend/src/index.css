@@ -1216,6 +1216,47 @@ button.busy {
   border-radius: var(--radius-control);
 }
 
+.comment-checks-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.comment-checks .ai-review-findings li {
+  background: var(--bg);
+}
+
+.comment-verdict {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.comment-verdict .badge {
+  flex: none;
+}
+
+.comment-verdict p {
+  margin: 0;
+}
+
+.verdict-relevant {
+  --state: var(--amber);
+  --state-bg: var(--amber-bg);
+}
+
+.verdict-addressed {
+  --state: var(--sea);
+  --state-bg: var(--sea-bg);
+}
+
+.verdict-unclear {
+  --state: var(--muted);
+  --state-bg: var(--bg-subtle);
+}
+
 .ai-review-units li {
   display: flex;
   flex-wrap: wrap;

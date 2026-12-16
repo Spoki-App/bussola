@@ -590,10 +590,10 @@ def _without_heading(body: str) -> str:
 def _thread_summary(view: ThreadView) -> str:
     thread = view.thread
     comments = [comment.body for comment in view.comments if comment.deleted_at is None]
-    return "\n".join([f"{_thread_place(view)} ({thread.status}):", *(f"- {body}" for body in comments)])
+    return "\n".join([f"{thread_place(view)} ({thread.status}):", *(f"- {body}" for body in comments)])
 
 
-def _thread_place(view: ThreadView) -> str:
+def thread_place(view: ThreadView) -> str:
     thread = view.thread
     if thread.scope == ThreadScope.REVIEW:
         return "On the whole pull request"

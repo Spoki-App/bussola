@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { PublishOutcome, SyncResult } from '../api/types'
-import { syncMessage } from './sync'
+import { receivedMessage, syncMessage } from './sync'
 
 const revision = { id: 2, number: 2, head_sha: 'b', base_sha: 'a', merge_base_sha: 'a', created_at: '2026-10-28T10:00:00Z' }
 
@@ -12,6 +12,13 @@ function result(overrides: Partial<SyncResult> = {}): SyncResult {
 function outcome(status: PublishOutcome['status']): PublishOutcome {
   return { comment_ids: ['c'], status, detail: 'Review comment', url: null }
 }
+
+describe('receivedMessage', () => {
+  it('says what arrived and that nothing was sent', () => {
+    expect(receivedMessage({ revision, created: true, warning: null })).toBe('New commits found: revision 2 recorded. Your comments were not sent.')
+    expect(receivedMessage({ revision, created: false, warning: 'Could not fetch.' })).toBe('No new commits. Could not fetch. Your comments were not sent.')
+  })
+})
 
 describe('syncMessage', () => {
   it('reports new commits and sent comments', () => {

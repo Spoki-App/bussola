@@ -19,6 +19,8 @@ export const REVIEW_KEY_ROOTS: ReadonlySet<string> = new Set([
   'ai-review-runs',
   'run-ai-review',
   'rate-impact',
+  'comment-checks',
+  'check-comments',
   'forge',
   'github-sync',
   'mentions',

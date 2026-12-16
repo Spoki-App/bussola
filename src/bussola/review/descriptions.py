@@ -257,9 +257,9 @@ def description_row(
 def unit_prompt(snapshot: UnitSnapshot, *, numbered: bool = False, clip: bool = True, side_characters: int = MAX_SIDE_CHARACTERS) -> str:
     lines = _unit_heading(snapshot)
     if clip and _too_large(snapshot, side_characters):
-        lines += [CHANGES_ONLY, *marked("changes", _changed_lines(snapshot), limit=2 * side_characters), ""]
+        lines += [CHANGES_ONLY, *marked("changes", changed_lines(snapshot), limit=2 * side_characters), ""]
         return "\n".join(lines)
-    base, head = (_numbered(snapshot, Side.BASE), _numbered(snapshot, Side.HEAD)) if numbered else (snapshot.base_text, snapshot.head_text)
+    base, head = (numbered_side(snapshot, Side.BASE), numbered_side(snapshot, Side.HEAD)) if numbered else (snapshot.base_text, snapshot.head_text)
     limit = side_characters if clip else None
     lines += _side("before", snapshot.base_hash, base, "The unit did not exist before this change.", limit)
     lines += _side("after", snapshot.head_hash, head, "This change removes the unit.", limit)
@@ -279,7 +279,7 @@ def _too_large(snapshot: UnitSnapshot, side_characters: int) -> bool:
     return base is not None and head is not None and max(len(base), len(head)) > side_characters
 
 
-def _changed_lines(snapshot: UnitSnapshot) -> str:
+def changed_lines(snapshot: UnitSnapshot) -> str:
     before, after = side_lines(snapshot, Side.BASE), side_lines(snapshot, Side.HEAD)
     diff = diff_lines([line.text for line in before], [line.text for line in after])
     changed = [index for index, line in enumerate(diff) if line.change != LineChange.CONTEXT]
@@ -300,7 +300,7 @@ def _changed_line(line: DiffLine, before: list[UnitLine], after: list[UnitLine])
     return f"{mark}{'' if number is None else number}: {line.text}"
 
 
-def _numbered(snapshot: UnitSnapshot, side: Side) -> str | None:
+def numbered_side(snapshot: UnitSnapshot, side: Side) -> str | None:
     lines = side_lines(snapshot, side)
     if not lines:
         return None
