@@ -112,12 +112,13 @@ POST   /pulls/open                             {url} -> the pull request review
 
 ### Importing comments
 
-One GraphQL query returns the pull request head, conversation comments, review summaries and review threads (path, line, start line, side, resolved state, comments).
+One GraphQL query returns the pull request head, conversation comments, review summaries and review threads (path, line, start line, side, resolved state, comments). Each list is read up to 100 items, with `pageInfo.hasNextPage` to tell when GitHub cut it short.
 
 - **Mapping:** a review thread becomes a unit thread on the same lines when the pull request head equals the reviewed head and the lines fall inside a changed unit; otherwise it becomes a file thread. A file thread with a line is placed on its line at a later import, once the reviewed head catches up. Conversation comments and non-empty review summaries become review threads.
 - **Identity:** every imported comment is recorded in `published_comments` with its GitHub id, so nothing is imported twice and nothing imported is sent back.
 - **Authors:** the GitHub user running `gh` maps to the current reviewer; others become reviewers named after their login.
-- **Edits:** `published_comments.remote_body_hash` records the GitHub body last seen. When it changes and the local comment was not edited since it was last sent or imported, the local comment takes GitHub's body. Deletions on GitHub are not applied.
+- **Edits:** `published_comments.remote_body_hash` records the GitHub body last seen. When it changes and the local comment was not edited since it was last sent or imported, the local comment takes GitHub's body.
+- **Deletions:** after an import, a comment recorded in `published_comments` with a GitHub id that is missing from what GitHub returned gets `deleted_at`, and so does its thread when no live comment is left; each counts as a change. A comment with no GitHub id (written only in bussola, or sent in a part GitHub did not confirm) is never touched, so a local reply survives the GitHub comment it answers. Nothing is deleted from a list that may be incomplete: conversation comments, review summaries and review threads are checked apart, and review threads count as cut short when the thread list or the comments of any thread have another page. A comment sent after the conversation was read, or recorded under the URL of another pull request (the review was linked to a new one), is kept.
 - **Resolution:** the resolved state follows GitHub at every import. Resolving or reopening a thread that is on GitHub runs the matching GraphQL mutation; if it fails, the local status is not changed.
 - **Automatic sync:** while a pull request review is open and visible, the page calls `POST /reviews/{review_id}/forge/sync` every 3 minutes and when the page regains focus (at most once a minute). It never fetches commits; it reports when the pull request head differs from the reviewed head.
 
