@@ -230,7 +230,7 @@ For a repository with a GitHub remote, **Pull requests** on its card lists the o
 
 ### Changes announced by GitHub
 
-While a pull request is open in a tab, or on the page in a browser without tabs, bussola also listens for its events with `gh event listen`: new commits, submitted reviews (GitHub counts a single comment on a line, or a reply to one, as a review) and the pull request being merged, closed, reopened or changed to or from a draft. When one arrives, bussola syncs the comments and updates the tab and the page within a few seconds. As with the automatic sync, new commits are only announced: **Sync** brings them in.
+While a pull request is open in a tab, or on the page where bussola shows no tabs of its own, bussola also listens for its events with `gh event listen`: new commits, submitted reviews (GitHub counts a single comment on a line, or a reply to one, as a review) and the pull request being merged, closed, reopened or changed to or from a draft. When one arrives, bussola syncs the comments and updates the tab and the page within a few seconds. As with the automatic sync, new commits are only announced: **Sync** brings them in.
 
 There is nothing to turn on in bussola, but the command is a preview: it needs `gh` 2.105 or later and an account [enabled by GitHub](https://docs.github.com/integrations/how-tos/using-github-event-streams). Without it, or while the connection is down, bussola keeps syncing every 3 minutes. GitHub sends no event for comments in the general conversation, edited comments and resolved threads, so these still arrive with the periodic sync.
 

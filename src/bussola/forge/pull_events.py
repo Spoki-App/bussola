@@ -5,15 +5,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
-from sqlalchemy.exc import SQLAlchemyError
-
-from bussola.errors import DomainError
-from bussola.forge.base import ForgeError, PullListener, PullSignal
+from bussola.forge.base import PullListener, PullSignal
 from bussola.forge.pulls import ConversationSync
 
 logger = logging.getLogger(__name__)
-
-SYNC_ERRORS = (ForgeError, DomainError, SQLAlchemyError)
 
 
 class ExchangeBusyError(Exception):
@@ -192,7 +187,7 @@ class PullEvents:
             return Synced(review_id, self._sync(review_id))
         except ExchangeBusyError:
             return None
-        except SYNC_ERRORS as error:
+        except Exception as error:
             logger.warning("Could not sync review %s after a change on GitHub: %s", review_id, error)
             return Missed(review_id)
 

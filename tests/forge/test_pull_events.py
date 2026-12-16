@@ -113,6 +113,17 @@ def test_a_failed_sync_is_reported_and_a_busy_review_is_tried_again(harness: Har
     assert harness.synced == [1, 1]
 
 
+def test_an_unexpected_failure_does_not_stop_later_syncs(harness: Harness) -> None:
+    _, notices = harness.follow({1: FIRST_PULL})
+    harness.failures = [KeyError("headRefOid")]
+
+    harness.listeners[0].signal(PullSignal.CHANGED)
+    assert notices.get(timeout=WAIT_SECONDS) == Missed(1)
+    harness.listeners[0].signal(PullSignal.CHANGED)
+
+    assert notices.get(timeout=WAIT_SECONDS) == Synced(1, RESULT)
+
+
 def test_followers_of_the_same_pull_request_share_a_listener_kept_for_a_moment_after_the_last_one(harness: Harness) -> None:
     first, _ = harness.follow({1: FIRST_PULL})
     harness.listeners[0].signal(PullSignal.LISTENING)
