@@ -52,6 +52,8 @@ bussola checks once a day whether a newer version is on [PyPI](https://pypi.org/
 | a clone (`uv sync`, or `uv tool install .`) | nothing | the bar shows, in a box with a copy button, the commands to pull, rebuild the UI and reinstall from the clone |
 | anything else (pip outside a virtual environment, a git or file link) | nothing | the bar says why and shows the command to run by hand |
 
+A uv install pinned to one version, such as `uv tool install bussola==0.6.0`, is updated with `uv tool install bussola@latest` instead, since `uv tool upgrade` keeps the pin and so finds nothing to install. uv then forgets the pin, and also any `--with` or `--python` option given when bussola was installed.
+
 When the update fails, the bar shows why, with the command's output, **Try again** and the command to run by hand. When it succeeds, bussola checks the version now installed and offers **Restart now**:
 
 - **Restarting** asks first, then stops bussola gracefully and starts the new version in the same process, on the same port and with the same session token, so the page stays signed in. It takes a few seconds.

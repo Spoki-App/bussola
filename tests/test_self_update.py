@@ -28,6 +28,7 @@ from bussola.self_update import (
     PIPX_COMMAND,
     RESTART_GRACE_SECONDS,
     UV_COMMAND,
+    UV_REINSTALL_COMMAND,
     Environment,
     Installation,
     InstallMethod,
@@ -73,6 +74,71 @@ def test_a_tool_install_updates_with_its_own_tool(tmp_path: Path, tool_install: 
     assert (installation.method, installation.command, installation.argv, installation.automatic) == (method, command, argv, True)
     assert (missing.method, missing.command, missing.automatic) == (method, command, False)
     assert missing.note == f"{tool} is not on the PATH bussola runs with"
+
+
+def uv_receipt(*requirements: str, python: str | None = None) -> str:
+    lines = ["[tool]", f"requirements = [{', '.join(requirements)}]"]
+    if python is not None:
+        lines.append(f'python = "{python}"')
+    lines.append('entrypoints = [{ name = "bussola", install-path = "/home/me/.local/bin/bussola", from = "bussola" }]')
+    return "\n".join(lines) + "\n"
+
+
+PINNED_RECEIPTS = [
+    uv_receipt('{ name = "bussola", specifier = "==0.6.0" }'),
+    uv_receipt('{ name = "bussola", specifier = "==0.6.0" }', '{ name = "rich" }', python="3.12"),
+    uv_receipt('{ name = "Bussola", specifier = "===0.6.0" }'),
+    uv_receipt('{ name = "bussola", specifier = ">=0.5, ==0.6.0" }'),
+]
+
+UNPINNED_RECEIPTS = [
+    uv_receipt('{ name = "bussola" }'),
+    uv_receipt('{ name = "bussola", specifier = ">=0.5,<0.7" }'),
+    uv_receipt('{ name = "bussola", specifier = "~=0.6.0" }'),
+    uv_receipt('{ name = "bussola", specifier = "==0.6.*" }'),
+    uv_receipt('{ name = "bussola" }', '{ name = "rich", specifier = "==14.0.0" }'),
+    "",
+    "[tool\nrequirements = ",
+    '[tool]\nrequirements = "bussola==0.6.0"\n',
+]
+
+
+@pytest.mark.parametrize("receipt", PINNED_RECEIPTS)
+def test_a_uv_install_pinned_to_a_version_is_reinstalled_at_the_latest(tmp_path: Path, receipt: str) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(receipt)
+
+    installation = detect_installation(environment(tmp_path), on_path("uv"))
+
+    assert (installation.method, installation.command, installation.automatic) == (InstallMethod.UV, UV_REINSTALL_COMMAND, True)
+    assert installation.argv == ("/usr/local/bin/uv", "tool", "install", "bussola@latest")
+
+
+@pytest.mark.parametrize("receipt", UNPINNED_RECEIPTS)
+def test_a_uv_install_not_pinned_to_a_version_is_upgraded(tmp_path: Path, receipt: str) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(receipt)
+
+    installation = detect_installation(environment(tmp_path), on_path("uv"))
+
+    assert (installation.command, installation.argv) == (UV_COMMAND, ("/usr/local/bin/uv", "tool", "upgrade", "bussola"))
+
+
+def test_a_pinned_uv_install_without_uv_shows_the_reinstall_command(tmp_path: Path) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(PINNED_RECEIPTS[0])
+
+    installation = detect_installation(environment(tmp_path), on_path())
+
+    assert (installation.command, installation.automatic) == ("uv tool install bussola@latest", False)
+    assert installation.note == "uv is not on the PATH bussola runs with"
+
+
+def test_a_pinned_uv_install_from_a_link_is_not_updated_from_pypi(tmp_path: Path) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(PINNED_RECEIPTS[0])
+    direct_url = {"url": "https://github.com/example/bussola.git", "vcs_info": {"vcs": "git", "commit_id": "abc"}}
+
+    installation = detect_installation(environment(tmp_path, direct_url=direct_url), on_path("uv"))
+
+    assert installation.automatic is False
+    assert installation.note == "bussola was installed from https://github.com/example/bussola.git, so update it the way you installed it"
 
 
 def test_a_virtualenv_with_pip_updates_with_that_pip(tmp_path: Path) -> None:
@@ -167,6 +233,17 @@ def test_a_successful_update_reports_the_new_version_and_its_output(tmp_path: Pa
     assert job.output == "Resolved 1 package\nInstalled bussola 0.5.0\n"
     assert job.finished_at is not None
     assert install.calls == [["/bin/uv", "tool", "upgrade", "bussola"]]
+
+
+def test_a_pinned_uv_install_runs_the_reinstall_and_checks_the_new_version(tmp_path: Path) -> None:
+    (tmp_path / "uv-receipt.toml").write_text(PINNED_RECEIPTS[0])
+    install = FakeInstall()
+    running = updater(tmp_path, install, installation=detect_installation(environment(tmp_path), on_path("uv")))
+
+    running.start()
+
+    assert finished(running) == UpdateState.SUCCEEDED
+    assert install.calls == [["/usr/local/bin/uv", "tool", "install", "bussola@latest"]]
 
 
 @pytest.mark.parametrize(
