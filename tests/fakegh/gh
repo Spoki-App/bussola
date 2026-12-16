@@ -127,6 +127,10 @@ def pull_requests(args, state):
     return [pr for pr in state["prs"] if pr["headRefName"] == option(args, "--head") and pr["baseRefName"] == option(args, "--base")]
 
 
+def page(nodes, has_next_page):
+    return {"nodes": nodes, "pageInfo": {"hasNextPage": has_next_page}}
+
+
 def variable(args, name):
     return next(arg.split("=", 1)[1] for arg in args if arg.startswith(f"{name}="))
 
@@ -212,7 +216,10 @@ def main():
         pull = None
         if found:
             pull = {key: value for key, value in found[0].items() if key not in ("comments", "reviewThreads")}
-            pull.update({key: {"nodes": conversation.get(key, [])} for key in ("comments", "reviews", "reviewThreads")})
+            more = state.get("more_pages", [])
+            pull.update({key: page(conversation.get(key, []), key in more) for key in ("comments", "reviews", "reviewThreads")})
+            for thread in pull["reviewThreads"]["nodes"]:
+                thread["comments"].setdefault("pageInfo", {"hasNextPage": False})
         print(json.dumps({"data": {"viewer": {"login": state.get("viewer", "alice-gh")}, "repository": {"pullRequest": pull}}}))
         return
     if args[:2] == ["api", "graphql"]:

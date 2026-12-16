@@ -8,6 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 from bussola.errors import InvalidRequestError
@@ -26,6 +27,7 @@ from bussola.forge.base import (
     MergeMethod,
     MergeOptions,
     MergeRequest,
+    NoteSource,
     PullRequest,
     PullRequestReview,
     RateLimitError,
@@ -82,13 +84,14 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       number title url state isDraft body headRefOid headRefName baseRefName isCrossRepository
       author { login }
-      comments(first: 100) { nodes { databaseId author { login } body createdAt url } }
-      reviews(first: 100) { nodes { databaseId author { login } body submittedAt url } }
+      comments(first: 100) { nodes { databaseId author { login } body createdAt url } pageInfo { hasNextPage } }
+      reviews(first: 100) { nodes { databaseId author { login } body submittedAt url } pageInfo { hasNextPage } }
       reviewThreads(first: 100) {
         nodes {
           id isResolved path line startLine diffSide
-          comments(first: 100) { nodes { databaseId author { login } body createdAt url } }
+          comments(first: 100) { nodes { databaseId author { login } body createdAt url } pageInfo { hasNextPage } }
         }
+        pageInfo { hasNextPage }
       }
     }
   }
@@ -258,6 +261,7 @@ class GitHubAdapter:
 
     def pull_request_conversation(self, repository: str, number: int) -> Conversation:
         owner, name = _repo(repository).split("/")
+        fetched_at = datetime.now(UTC)
         response = self._graphql(CONVERSATION_QUERY, owner=owner, name=name, number=number)
         try:
             data = response["data"]
@@ -268,7 +272,8 @@ class GitHubAdapter:
         notes += [_note(item, REVIEW_PREFIX, "submittedAt") for item in _nodes(pull.get("reviews")) if str(item.get("body") or "").strip()]
         threads = [_remote_thread(item) for item in _nodes(pull.get("reviewThreads"))]
         viewer: JsonObject = data.get("viewer") or {}
-        return Conversation(str(viewer.get("login", "")), _pull_request(pull), sorted(notes, key=lambda note: note.created_at), threads)
+        notes = sorted(notes, key=lambda note: note.created_at)
+        return Conversation(str(viewer.get("login", "")), _pull_request(pull), notes, threads, _truncated(pull), fetched_at)
 
     def set_thread_resolved(self, thread_id: str, resolved: bool) -> None:
         mutation = RESOLVE_THREAD_MUTATION if resolved else UNRESOLVE_THREAD_MUTATION
@@ -315,6 +320,13 @@ class GitHubAdapter:
 
     def can_reply(self, remote_id: str | None) -> bool:
         return remote_id is not None and remote_id.isdigit()
+
+    def note_source(self, remote_id: str) -> NoteSource | None:
+        if remote_id.startswith(ISSUE_COMMENT_PREFIX):
+            return NoteSource.COMMENTS
+        if remote_id.startswith(REVIEW_PREFIX):
+            return NoteSource.REVIEWS
+        return NoteSource.THREADS if remote_id.isdigit() else None
 
     def download_asset(self, url: str) -> Asset:
         if not ASSET_URL.fullmatch(url):
@@ -505,6 +517,21 @@ def _branch_deletion(settings: JsonObject, head: HeadBranch | None) -> BranchDel
 
 def _nodes(connection: JsonObject | None) -> list[JsonObject]:
     return list((connection or {}).get("nodes") or [])
+
+
+def _truncated(pull: JsonObject) -> frozenset[NoteSource]:
+    threads = pull.get("reviewThreads")
+    more = {
+        NoteSource.COMMENTS: _has_more(pull.get("comments")),
+        NoteSource.REVIEWS: _has_more(pull.get("reviews")),
+        NoteSource.THREADS: _has_more(threads) or any(_has_more(thread.get("comments")) for thread in _nodes(threads)),
+    }
+    return frozenset(source for source, truncated in more.items() if truncated)
+
+
+def _has_more(connection: JsonObject | None) -> bool:
+    page_info: JsonObject = (connection or {}).get("pageInfo") or {}
+    return page_info.get("hasNextPage") is not False
 
 
 def _note(item: JsonObject, prefix: str, time_field: str) -> RemoteNote:

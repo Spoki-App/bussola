@@ -1,5 +1,11 @@
+import dataclasses
+from datetime import timedelta
 from typing import Any
 
+import pytest
+
+from bussola.forge.base import Conversation
+from bussola.forge.github import GitHubAdapter
 from tests.apiclient import ApiClient, Json, comment_on
 from tests.forge.conftest import FIRST, SECOND, GitHubSandbox
 
@@ -17,13 +23,18 @@ def note(remote_id: int, login: str, body: str) -> dict[str, Any]:
     }
 
 
-def review_thread(line: int | None, *notes: dict[str, Any], resolved: bool = False) -> dict[str, Any]:
+def review_thread(line: int | None, *notes: dict[str, Any], resolved: bool = False, more_comments: bool = False) -> dict[str, Any]:
     thread_id = f"PRRT_{notes[0]['databaseId']}" if notes else "PRRT_empty"
-    return {"id": thread_id, "isResolved": resolved, "path": "app.py", "line": line, "startLine": line, "diffSide": "RIGHT", "comments": {"nodes": list(notes)}}
+    comments = {"nodes": list(notes), "pageInfo": {"hasNextPage": more_comments}}
+    return {"id": thread_id, "isResolved": resolved, "path": "app.py", "line": line, "startLine": line, "diffSide": "RIGHT", "comments": comments}
 
 
-def set_conversation(github: GitHubSandbox, threads: list[dict[str, Any]], comments: list[dict[str, Any]] | None = None) -> None:
-    reviews = [note(77, "carol", "Looks good overall"), note(78, "carol", "")]
+SUMMARIES = [note(77, "carol", "Looks good overall"), note(78, "carol", "")]
+
+
+def set_conversation(
+    github: GitHubSandbox, threads: list[dict[str, Any]], comments: list[dict[str, Any]] | None = None, reviews: list[dict[str, Any]] = SUMMARIES
+) -> None:
     conversation = {"reviewThreads": threads, "comments": comments or [], "reviews": reviews}
     github.fake_gh.configure(conversation=conversation, viewer="alice-gh")
 
@@ -271,3 +282,133 @@ def test_sync_reads_the_pull_request_and_its_comments_in_one_call(api: ApiClient
     sync(api, review)
 
     assert [call["args"][:2] for call in github.fake_gh.calls()] == [["api", "graphql"]]
+
+
+def comment_states(thread: Json) -> list[tuple[str, bool]]:
+    return [(comment["body"], comment["deleted"]) for comment in thread["comments"]]
+
+
+def review_scope_bodies(api: ApiClient, review: int) -> list[str]:
+    return sorted(comment["body"] for thread in threads(api, review) if thread["scope"] == "review" for comment in thread["comments"])
+
+
+def test_comments_removed_on_github_are_removed_at_sync(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    first = note(501, "bob", "Why sum?")
+    set_conversation(github, [review_thread(2, first, note(502, "alice-gh", "Because"))], [note(900, "bob", "Nice PR")])
+    review = start_review(api)
+    assert review_scope_bodies(api, review) == ["Looks good overall", "Nice PR"]
+
+    set_conversation(github, [review_thread(2, first)], reviews=[])
+    assert sync(api, review)["changes"] == 3
+
+    assert comment_states(inline_thread(api, review)) == [("Why sum?", False), ("", True)]
+    assert review_scope_bodies(api, review) == []
+
+    set_conversation(github, [], reviews=[])
+    assert sync(api, review)["changes"] == 1
+    assert threads(api, review) == []
+
+
+def test_a_reply_sent_from_bussola_and_removed_on_github_is_removed_at_sync(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    first = note(501, "bob", "Why sum?")
+    set_conversation(github, [review_thread(2, first)])
+    review = start_review(api)
+    api.call("POST", f"/threads/{inline_thread(api, review)['id']}/comments", 201, {"body": "Because it is shorter"})
+    api.call("POST", f"/reviews/{review}/sync")
+    assert github.fake_gh.api_posts("/replies")
+    assert api.call("GET", f"/reviews/{review}")["unsent_comments"] == 0
+
+    assert sync(api, review)["changes"] == 1
+
+    assert comment_states(inline_thread(api, review)) == [("Why sum?", False), ("", True)]
+
+
+def test_comments_written_only_in_bussola_stay_at_sync(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [])
+    review = start_review(api)
+    api.call("POST", f"/reviews/{review}/threads", 201, {"scope": "file", "path": "app.py", "body": "Split this file?"})
+
+    assert sync(api, review)["changes"] == 0
+
+    file_thread = next(thread for thread in threads(api, review) if thread["scope"] == "file")
+    assert comment_states(file_thread) == [("Split this file?", False)]
+
+
+def test_a_local_reply_stays_when_the_github_comment_it_answers_is_removed(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
+    review = start_review(api)
+    api.call("POST", f"/threads/{inline_thread(api, review)['id']}/comments", 201, {"body": "Because it is shorter"})
+
+    set_conversation(github, [])
+    assert sync(api, review)["changes"] == 1
+
+    assert comment_states(inline_thread(api, review)) == [("", True), ("Because it is shorter", False)]
+    assert api.call("GET", f"/reviews/{review}")["unsent_comments"] == 1
+
+
+@pytest.mark.parametrize(
+    ("more_pages", "kept"),
+    [
+        (["comments", "reviews", "reviewThreads"], 3),
+        (["reviewThreads"], 1),
+        (["comments"], 1),
+        (["reviews"], 1),
+    ],
+)
+def test_nothing_is_removed_from_a_list_github_cut_short(api: ApiClient, github: GitHubSandbox, more_pages: list[str], kept: int) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))], [note(900, "bob", "Nice PR")])
+    review = start_review(api)
+
+    set_conversation(github, [], reviews=[])
+    github.fake_gh.configure(more_pages=more_pages)
+    assert sync(api, review)["changes"] == 3 - kept
+
+    assert len(threads(api, review)) == kept
+
+
+def test_nothing_is_removed_from_a_thread_whose_comments_github_cut_short(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    first = note(501, "bob", "Why sum?")
+    set_conversation(github, [review_thread(2, note(601, "bob", "Long thread")), review_thread(2, first, note(502, "bob", "Still there?"))])
+    review = start_review(api)
+
+    set_conversation(github, [review_thread(2, note(601, "bob", "Long thread"), more_comments=True), review_thread(2, first)])
+    assert sync(api, review)["changes"] == 0
+
+    assert sorted(len(thread["comments"]) for thread in threads(api, review) if thread["scope"] == "unit") == [1, 2]
+
+
+def test_comments_sent_after_github_was_read_are_not_removed(api: ApiClient, github: GitHubSandbox, monkeypatch: pytest.MonkeyPatch) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
+    review = start_review(api)
+    read = GitHubAdapter.pull_request_conversation
+
+    def read_before_the_import(adapter: GitHubAdapter, repository: str, number: int) -> Conversation:
+        conversation = read(adapter, repository, number)
+        return dataclasses.replace(conversation, fetched_at=conversation.fetched_at - timedelta(hours=1))
+
+    monkeypatch.setattr(GitHubAdapter, "pull_request_conversation", read_before_the_import)
+    set_conversation(github, [])
+
+    assert sync(api, review)["changes"] == 0
+    assert comment_states(inline_thread(api, review)) == [("Why sum?", False)]
+
+
+def test_comments_of_another_pull_request_are_kept_after_linking_a_new_one(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
+    review = start_review(api)
+    seventh = github.fake_gh.state()["prs"][0]
+    github.fake_gh.configure(prs=[seventh, {**seventh, "number": 8, "url": "https://github.com/acme/widgets/pull/8"}])
+    api.call("PUT", f"/reviews/{review}/forge", body={"pr_number": 8})
+
+    set_conversation(github, [])
+    assert sync(api, review)["changes"] == 0
+
+    assert comment_states(inline_thread(api, review)) == [("Why sum?", False)]

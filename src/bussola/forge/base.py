@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 
@@ -21,6 +22,12 @@ class ReviewEvent(StrEnum):
 class DiffSide(StrEnum):
     RIGHT = "RIGHT"
     LEFT = "LEFT"
+
+
+class NoteSource(StrEnum):
+    COMMENTS = "comments"
+    REVIEWS = "reviews"
+    THREADS = "threads"
 
 
 @dataclass(frozen=True)
@@ -126,6 +133,8 @@ class Conversation:
     pull: PullRequest
     notes: list[RemoteNote]
     threads: list[RemoteThread]
+    truncated: frozenset[NoteSource]
+    fetched_at: datetime
 
 
 @dataclass(frozen=True)
@@ -208,3 +217,4 @@ class ForgeAdapter(Protocol):
     def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> None: ...
     def delete_branch(self, branch: HeadBranch) -> None: ...
     def can_reply(self, remote_id: str | None) -> bool: ...
+    def note_source(self, remote_id: str) -> NoteSource | None: ...
