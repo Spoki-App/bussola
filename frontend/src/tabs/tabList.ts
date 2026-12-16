@@ -9,6 +9,7 @@ export interface TabStatus {
   openThreads: number
   toSend: number
   newCommits: boolean
+  pullRequest: boolean
 }
 
 export interface ReviewTab {
@@ -87,6 +88,7 @@ function sameStatus(first: TabStatus | undefined, second: TabStatus): boolean {
     first.openThreads === second.openThreads &&
     first.toSend === second.toSend &&
     first.newCommits === second.newCommits &&
+    first.pullRequest === second.pullRequest &&
     STATE_ORDER.every((state) => first.counts[state] === second.counts[state])
   )
 }
@@ -146,7 +148,7 @@ function parseStatus(value: unknown): TabStatus | undefined {
     return undefined
   }
   const { counts } = value
-  if (!STATE_ORDER.every((state) => isCount(counts[state])) || !isCount(value.approved) || !isCount(value.total) || !isCount(value.openThreads) || !isCount(value.toSend) || typeof value.newCommits !== 'boolean') {
+  if (!STATE_ORDER.every((state) => isCount(counts[state])) || !isCount(value.approved) || !isCount(value.total) || !isCount(value.openThreads) || !isCount(value.toSend) || typeof value.newCommits !== 'boolean' || typeof value.pullRequest !== 'boolean') {
     return undefined
   }
   return {
@@ -156,6 +158,7 @@ function parseStatus(value: unknown): TabStatus | undefined {
     openThreads: value.openThreads,
     toSend: value.toSend,
     newCommits: value.newCommits,
+    pullRequest: value.pullRequest,
   }
 }
 

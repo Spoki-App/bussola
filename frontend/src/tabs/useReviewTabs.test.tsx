@@ -8,6 +8,7 @@ import { useTabbedDisplay } from './displayMode'
 import { reviewIdOfKey } from './reviewCache'
 import { ReviewLink } from './ReviewLink'
 import { ReviewTabs } from './ReviewTabs'
+import { TAB_CHECK_TICK_MS } from './tabChecks'
 import { TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import type { ReviewDetail } from '../api/types'
@@ -386,8 +387,8 @@ describe('the state of a review on its tab', () => {
     visit(1)
     visit(2)
 
-    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 3, toSend: 1, newCommits: true }) })
-    act(() => { store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false }) })
+    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 3, toSend: 1, newCommits: true, pullRequest: true }) })
+    act(() => { store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false }) })
 
     const [first, second] = within(tabBar()).getAllByRole('listitem')
     expect(within(first).getByRole('progressbar', { name: 'Progress of Review 1' })).toHaveAttribute('aria-valuenow', '50')
@@ -425,6 +426,38 @@ describe('the state of a review on its tab', () => {
       </QueryClientProvider>,
     )
 
-    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 2, newCommits: true })
+    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 2, newCommits: true, pullRequest: true })
+  })
+
+  it('checks the tabs not on screen every few minutes, asking GitHub only for pull requests', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const asked: string[] = []
+    const detail = (id: number, pullRequest: boolean) => ({ id, counts, approved: 2, total: 4, open_threads: id, unsent_comments: 1, pull_request: pullRequest ? { url: 'https://github.com/demo/demo/pull/1' } : null })
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url}`)
+      if (url.endsWith('/forge/sync')) {
+        return Promise.resolve(Response.json({ changes: 0, new_commits: true, state: 'OPEN' }))
+      }
+      const id = Number(url.split('/').at(-1))
+      return Promise.resolve(Response.json(detail(id, id === 1)))
+    }))
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    visit(3)
+    act(() => { store.status(2, { counts, approved: 0, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false }) })
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
+    await waitFor(() => { expect(store.list().tabs[1].status?.openThreads).toBe(2) })
+
+    expect(asked.filter((call) => !call.includes('/reviews/3')).sort()).toEqual(['GET /api/reviews/1', 'GET /api/reviews/2', 'POST /api/reviews/1/forge/sync'])
+    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 1, newCommits: true, pullRequest: true })
+    expect(within(tabBar()).getAllByRole('listitem')[0]).toContainElement(screen.getByRole('img', { name: 'Needs a sync: 1 comment to send, new commits on GitHub' }))
+
+    asked.length = 0
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
+
+    expect(asked).toEqual([])
+    vi.useRealTimers()
   })
 })

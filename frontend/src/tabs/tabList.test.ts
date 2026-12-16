@@ -121,6 +121,7 @@ const STATUS: TabStatus = {
   openThreads: 2,
   toSend: 1,
   newCommits: false,
+  pullRequest: true,
 }
 
 describe('tab status', () => {
