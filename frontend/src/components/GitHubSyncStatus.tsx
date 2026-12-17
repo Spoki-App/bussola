@@ -1,6 +1,7 @@
 import { describeError } from '../api/client'
 import { GITHUB_SYNC_INTERVAL_MS, useGitHubSync } from '../api/forge'
 import type { AutoReceiveStatus } from '../hooks/useAutoReceive'
+import { formatTime } from '../review/dates'
 import { plural } from '../review/text'
 import { setAutoSync } from '../settings/autoSync'
 
@@ -55,7 +56,7 @@ function NewCommitsNotice({ unsentComments, busy, onReceive, auto }: Omit<Props,
 
 export function GitHubSyncStatus({ reviewId, headSha, unsentComments, busy, onReceive, auto }: Props) {
   const sync = useGitHubSync(reviewId, headSha)
-  const syncedAt = sync.dataUpdatedAt ? new Date(sync.dataUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  const syncedAt = sync.dataUpdatedAt ? formatTime(sync.dataUpdatedAt) : null
   const off = auto.phase === 'off'
   const newCommits = sync.data?.new_commits === true
 

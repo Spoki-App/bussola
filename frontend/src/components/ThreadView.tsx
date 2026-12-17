@@ -11,6 +11,7 @@ import { Composer } from './Composer'
 import { Markdown } from './Markdown'
 import { ReplyBox } from './ReplyBox'
 import { CommentChecksContext } from '../review/commentChecks'
+import { formatDateTime } from '../review/dates'
 import { targetsThreadLines, threadElementId, useLinkedScroll, useLinkedTarget } from '../review/linkFocus'
 import { ReviewLinkContext } from '../review/reviewLink'
 import { plural } from '../review/text'
@@ -113,7 +114,7 @@ function CommentItem({ reviewId, comment }: { reviewId: number; comment: Comment
     <div className="comment">
       <div className="comment-meta">
         <AuthorName author={comment.author} />
-        <span className="muted">{new Date(comment.created_at).toLocaleString()}</span>
+        <span className="muted">{formatDateTime(comment.created_at)}</span>
         {comment.edited_at && <span className="muted">(edited)</span>}
         {comment.remote_url && (
           <ExternalLink className="github-link" href={comment.remote_url} title="This comment is on GitHub">
