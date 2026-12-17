@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { navigate } from '../navigation'
 import { AddRepoForm } from './AddRepoForm'
 import { AiSettingsPanel } from './AiSettingsPanel'
+import { AutoSyncCheckbox } from './AutoSyncToggle'
 import { CodeFontPanel } from './CodeFontPanel'
 import { DiffLayoutPanel } from './DiffLayoutPanel'
 import { DiffWrapCheckbox } from './DiffWrapToggle'
@@ -28,6 +29,13 @@ export const SETTINGS: Setting[] = [
     name: 'Open pull request',
     description: 'Paste a GitHub pull request link to start or continue its review.',
     render: (closeSettings) => <OpenPullRequestForm onOpened={closeSettings} />,
+  },
+  {
+    category: 'Pull requests',
+    name: 'Auto-sync',
+    description:
+      'On by default. While a pull request review is open, sync its comments with GitHub and bring in new commits by itself, without sending your comments or marking files as viewed. Turned off, nothing reaches GitHub until you press Sync.',
+    render: () => <AutoSyncCheckbox />,
   },
   {
     category: 'Repositories',

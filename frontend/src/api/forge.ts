@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
+import { useAutoSync } from '../settings/autoSync'
 import { getJson, postJson, putJson } from './client'
 import { invalidate, keys, useInvalidatingMutation } from './hooks'
 import { mentionsKey } from './mentions'
@@ -11,6 +12,7 @@ const githubSyncKey = (reviewId: number) => ['github-sync', reviewId] as const
 
 export const GITHUB_SYNC_INTERVAL_MS = 3 * 60 * 1000
 const GITHUB_SYNC_STALE_MS = 60 * 1000
+export const OPEN_PULL_REQUEST = 'OPEN'
 
 export function useForge(reviewId: number) {
   return useQuery({ queryKey: forgeKey(reviewId), queryFn: ({ signal }) => getJson<ForgeOverview>(`/reviews/${String(reviewId)}/forge`, signal), retry: false, staleTime: GITHUB_SYNC_STALE_MS })
@@ -28,6 +30,10 @@ export function useLinkPullRequest(reviewId: number) {
 }
 
 const syncedKeys = (reviewId: number) => [keys.units(reviewId), keys.review(reviewId), threadsKey(reviewId), forgeKey(reviewId)]
+
+export function refreshReceived(client: QueryClient, reviewId: number) {
+  return invalidate(client, syncedKeys(reviewId))
+}
 
 export function useReceive(reviewId: number) {
   return useInvalidatingMutation(syncedKeys(reviewId), () => postJson<RefreshResult>(`/reviews/${String(reviewId)}/refresh`, { fetch: true }))
@@ -64,8 +70,13 @@ export async function applyGitHubSync(client: QueryClient, reviewId: number, res
   await refreshSynced(client, reviewId, result)
 }
 
+export function githubSyncInterval(auto: boolean, state: string | undefined): number | false {
+  return auto && (state ?? OPEN_PULL_REQUEST) === OPEN_PULL_REQUEST ? GITHUB_SYNC_INTERVAL_MS : false
+}
+
 export function useGitHubSync(reviewId: number, headSha: string | undefined) {
   const client = useQueryClient()
+  const auto = useAutoSync()
   return useQuery({
     queryKey: [...githubSyncKey(reviewId), headSha],
     queryFn: async () => {
@@ -73,8 +84,8 @@ export function useGitHubSync(reviewId: number, headSha: string | undefined) {
       await refreshSynced(client, reviewId, result)
       return result
     },
-    enabled: headSha !== undefined,
-    refetchInterval: GITHUB_SYNC_INTERVAL_MS,
+    enabled: auto && headSha !== undefined,
+    refetchInterval: (query) => githubSyncInterval(auto, query.state.data?.state),
     staleTime: GITHUB_SYNC_STALE_MS,
     retry: false,
   })

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import { holdAutoSync } from '../review/autoSyncHold'
+
 export function useModalDialog() {
   const ref = useRef<HTMLDialogElement>(null)
 
@@ -9,7 +11,9 @@ export function useModalDialog() {
       element.showModal()
       element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
+    const release = holdAutoSync()
     return () => {
+      release()
       element?.close()
     }
   }, [])
