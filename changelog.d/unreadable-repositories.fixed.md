@@ -1,0 +1,1 @@
+- A pull request link opens even when a registered repository can no longer be read, such as a folder that lost its `.git`. bussola stopped at that folder with an error from git; it now skips it and goes on with the other repositories.

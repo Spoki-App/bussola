@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -262,6 +263,20 @@ def test_a_pull_request_link_finds_and_adds_a_clone_under_home(api: ApiClient, g
 
     assert [repo["path"] for repo in api.call("GET", "/repos")] == [str(api.git.root.resolve())]
     assert review["pull_request"]["number"] == 7
+
+
+@pytest.mark.parametrize("lost", [".git", "."])
+def test_a_pull_request_link_skips_registered_folders_git_cannot_read(api: ApiClient, github: GitHubSandbox, tmp_path: Path, lost: str) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    broken = GitFixture.create(tmp_path / "a-broken")
+    broken.commit({"readme.md": "Broken\n"}, "base")
+    api.call("POST", "/repos", 201, {"path": str(broken.root)})
+    repo = register(api)
+    shutil.rmtree(broken.root / lost)
+
+    review = open_link(api, "https://github.com/acme/widgets/pull/7")
+
+    assert review["repo_id"] == repo
 
 
 def test_a_pull_request_link_without_a_local_clone_is_reported(api: ApiClient, github: GitHubSandbox, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
