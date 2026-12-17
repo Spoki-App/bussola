@@ -51,10 +51,10 @@ def test_upgrading_and_downgrading_keeps_threads_that_have_comments(tmp_path: Pa
             text("INSERT INTO revisions (review_id, number, head_sha, base_sha, merge_base_sha, created_at) VALUES (1, 1, 'h', 'b', 'm', '2026-01-01')")
         )
         connection.execute(
-            text(
-                "INSERT INTO threads (id, review_id, scope, created_by, created_revision_id, context_before, context_after, status, created_at) "
-                "VALUES ('t', 1, 'review', 1, 1, '[]', '[]', 'open', '2026-01-01')"
-            )
+            text("""
+                INSERT INTO threads (id, review_id, scope, created_by, created_revision_id, context_before, context_after, status, created_at)
+                VALUES ('t', 1, 'review', 1, 1, '[]', '[]', 'open', '2026-01-01')
+            """)
         )
         connection.execute(text("INSERT INTO comments (id, thread_id, author_id, body, created_at) VALUES ('c', 't', 1, 'Why?', '2026-01-01')"))
 
