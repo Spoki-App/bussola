@@ -126,7 +126,7 @@ def review_pull_request(session: ForgeSession, repo: Repo, number: int, reposito
 def sync_review(session: ForgeSession, review: Review, link: ForgeLink) -> RefreshResult | None:
     store, adapter, git_repo = session.store, session.adapter, session.git_repo
     remote = require_remote(adapter, git_repo, link.repository)
-    conversation = adapter.pull_request_conversation(link.repository, link.pr_number)
+    conversation = adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor)
     pull = conversation.pull
     _save_link(store, review, adapter.provider, link.repository, pull)
     if pull.state != OPEN_STATE:
@@ -141,7 +141,7 @@ def sync_conversation(context: ReviewContext, adapter: ForgeAdapter, link: Forge
     revision = context.store.reviews.latest_revision(context.review.id)
     if revision is None:
         raise ConflictError("This review has no revision yet")
-    conversation = adapter.pull_request_conversation(link.repository, link.pr_number)
+    conversation = adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor)
     pull = conversation.pull
     _save_link(context.store, context.review, adapter.provider, link.repository, pull)
     changes = import_conversation(context, adapter, link, revision, conversation)

@@ -26,13 +26,16 @@ class UnitTarget:
 
 
 def import_conversation(context: ReviewContext, adapter: ForgeAdapter, link: ForgeLink, revision: Revision, conversation: Conversation | None = None) -> int:
-    conversation = conversation or adapter.pull_request_conversation(link.repository, link.pr_number)
+    conversation = conversation or adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor)
     importer = _Importer(context, adapter, conversation, revision)
     for note in conversation.notes:
         importer.import_note(note)
     for remote in conversation.threads:
         importer.import_thread(remote)
+    for note in conversation.edits:
+        importer.follow_edit(note)
     importer.remove_deleted()
+    link.conversation_cursor = conversation.cursor
     return importer.changes
 
 
@@ -44,8 +47,8 @@ def push_resolution(context: ReviewContext, adapter: ForgeAdapter, thread: Threa
     remote_ids = {record.remote_id for record in context.store.forge.published(comment_ids).values() if adapter.can_reply(record.remote_id)}
     if not remote_ids:
         return
-    conversation = adapter.pull_request_conversation(link.repository, link.pr_number)
-    remote = next((item for item in conversation.threads if any(note.remote_id in remote_ids for note in item.comments)), None)
+    conversation = adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor)
+    remote = next((item for item in conversation.threads if remote_ids.intersection(_thread_ids(item))), None)
     if remote is not None and remote.remote_id and remote.resolved != resolved:
         adapter.set_thread_resolved(remote.remote_id, resolved)
 
@@ -92,9 +95,9 @@ class _Importer:
         self._add_comment(thread, note)
 
     def import_thread(self, remote: RemoteThread) -> None:
-        if not remote.comments:
+        known = next((self._known[remote_id][0] for remote_id in _thread_ids(remote) if remote_id in self._known), None)
+        if known is None and not remote.comments:
             return
-        known = next((self._known[note.remote_id][0] for note in remote.comments if note.remote_id in self._known), None)
         thread = self._existing_thread(known) if known else self._new_thread(remote)
         if thread is None:
             return
@@ -109,6 +112,10 @@ class _Importer:
                 self._follow_edit(note)
             else:
                 self._add_comment(thread, note)
+
+    def follow_edit(self, note: RemoteNote) -> None:
+        if note.remote_id in self._known:
+            self._follow_edit(note)
 
     def remove_deleted(self) -> None:
         threads = {thread.id: thread for thread in self.context.store.threads.threads(self.context.review.id)}
@@ -132,14 +139,14 @@ class _Importer:
         source = self.adapter.note_source(record.remote_id)
         return (
             source is not None
-            and source not in self.conversation.truncated
+            and source not in self.conversation.partial
             and record.published_at < self.conversation.fetched_at
             and _pull_url(record.remote_url) == self.conversation.pull.url
         )
 
     def _remote_ids(self) -> set[str]:
-        notes = self.conversation.notes + [note for thread in self.conversation.threads for note in thread.comments]
-        return {note.remote_id for note in notes}
+        notes = self.conversation.notes + self.conversation.edits
+        return {note.remote_id for note in notes} | {remote_id for thread in self.conversation.threads for remote_id in _thread_ids(thread)}
 
     def _follow_edit(self, note: RemoteNote) -> None:
         records = self._known[note.remote_id]
@@ -205,6 +212,10 @@ class _Importer:
         if self._snapshots is None:
             self._snapshots = self.context.store.reviews.snapshots(self.revision.id)
         return self._snapshots
+
+
+def _thread_ids(remote: RemoteThread) -> list[str]:
+    return [remote_id for remote_id in [remote.root_id, *(note.remote_id for note in remote.comments)] if remote_id]
 
 
 def _text_hash(text: str) -> str:

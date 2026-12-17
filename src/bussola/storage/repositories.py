@@ -244,6 +244,8 @@ class SqlForgeRepository(_SqlRepository):
             self._session.add(link)
             self._session.flush()
             return link
+        if (existing.provider, existing.repository.lower(), existing.pr_number) != (link.provider, link.repository.lower(), link.pr_number):
+            existing.conversation_cursor = None
         existing.provider, existing.repository, existing.pr_number = link.provider, link.repository, link.pr_number
         if link.synced_at is not None:
             existing.title, existing.author, existing.url, existing.state = link.title, link.author, link.url, link.state
