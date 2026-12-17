@@ -97,7 +97,7 @@ export function isResolved(thread: Thread): boolean {
 }
 
 export function isInline(thread: Thread): boolean {
-  return thread.scope === 'unit' && thread.anchor !== null && !thread.anchor.outdated && thread.anchor.unit_id !== null
+  return thread.scope === 'unit' && thread.anchor !== null && !thread.outdated && thread.anchor.unit_id !== null
 }
 
 function sideIndex(row: DiffRow, side: Side, mode: DiffMode): number | null {

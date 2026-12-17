@@ -101,6 +101,26 @@ def test_outdated_github_comments_become_file_threads(api: ApiClient, github: Gi
 
     file_thread = next(thread for thread in threads(api, review) if thread["scope"] == "file")
     assert (file_thread["path"], file_thread["comments"][0]["body"]) == ("app.py", "This was on old code")
+    assert not file_thread["outdated"]
+
+
+def test_a_comment_that_becomes_outdated_on_github_is_marked_at_the_next_sync(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    gone = review_thread(None, note(501, "bob", "This was on old code"))
+    placed = review_thread(2, note(502, "bob", "Why sum?"))
+    set_conversation(github, [gone, placed])
+    review = start_review(api)
+
+    set_conversation(github, [{**gone, "isOutdated": True}, {**placed, "isOutdated": True}])
+    sync(api, review)
+
+    outdated = {thread["scope"]: thread["outdated"] for thread in threads(api, review) if thread["scope"] != "review"}
+    assert outdated == {"file": True, "unit": False}
+
+    set_conversation(github, [{**gone, "line": 2, "startLine": 2}, placed])
+    sync(api, review)
+
+    assert [thread["outdated"] for thread in threads(api, review) if thread["scope"] == "unit"] == [False, False]
 
 
 def test_lines_are_not_anchored_when_github_has_another_head(api: ApiClient, github: GitHubSandbox) -> None:
@@ -297,6 +317,27 @@ def test_a_failed_resolution_on_github_keeps_the_thread_open(api: ApiClient, git
     api.call("PATCH", f"/threads/{thread_id}", 502, {"status": "resolved"})
 
     assert inline_thread(api, review)["status"] == "open"
+
+
+def test_the_ai_chat_reads_a_comment_outdated_on_github_as_outdated(git_repo: GitFixture, data_dir: Path, tmp_path: Path, github: GitHubSandbox) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(ANTHROPIC_CONFIG)
+    results: list[str] = []
+
+    def answer(request: AiRequest) -> Json:
+        assert request.tools is not None
+        results.append(request.tools.call("read_comments", {"path": "app.py", "unit": None, "status": "open"}).text)
+        return {"answer": "One is outdated."}
+
+    api = ApiClient.create(git_repo, data_dir, config_file, fake_factory(FakeProvider(answer)))
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [{**review_thread(None, note(501, "bob", "This was on old code")), "isOutdated": True}])
+    review = start_review(api)
+
+    message: Json = {"target": api.call("GET", "/ai")["target"], "message": "What is open?", "snippets": [], "call_id": "1" * 32}
+    api.call("POST", f"/reviews/{review}/ai-chat", body=message)
+
+    assert results[0].startswith("On app.py, on lines that changed since (open, outdated), thread ")
 
 
 def test_the_ai_chat_resolves_threads_on_github_with_one_read_of_the_comments(

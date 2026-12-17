@@ -126,6 +126,7 @@ class RemoteThread:
     comments: list[RemoteNote]
     remote_id: str = ""
     root_id: str = ""
+    outdated: bool = False
 
 
 @dataclass(frozen=True)

@@ -33,7 +33,7 @@ class ThreadView:
 
     @property
     def outdated(self) -> bool:
-        return self.anchor is not None and self.anchor.outdated
+        return self.thread.outdated_on_forge if self.anchor is None else self.anchor.outdated
 
 
 def create_thread(context: ReviewContext, revision: Revision, request: NewThread) -> Thread:

@@ -25,7 +25,7 @@ PAGE_INFO = "pageInfo { hasNextPage endCursor }"
 NOTE_FIELDS = "databaseId author { login } body createdAt url"
 NOTES = f"totalCount {PAGE_INFO} edges {{ cursor node {{ {NOTE_FIELDS} }} }}"
 REVIEWS = f"totalCount {PAGE_INFO} edges {{ cursor node {{ databaseId state author {{ login }} body submittedAt url }} }}"
-THREAD_FIELDS = "id isResolved path line startLine diffSide"
+THREAD_FIELDS = "id isResolved isOutdated path line startLine diffSide"
 FULL_THREADS = f"{PAGE_INFO} nodes {{ {THREAD_FIELDS} comments(first: 100) {{ {NOTES} }} }}"
 THREAD_SUMMARIES = f"{PAGE_INFO} nodes {{ {THREAD_FIELDS} comments(first: 1) {{ totalCount nodes {{ databaseId }} }} }}"
 PULL_FIELDS = "number title url state isDraft body headRefOid headRefName baseRefName isCrossRepository author { login }"
@@ -369,4 +369,5 @@ def _remote_thread(summary: JsonObject, comments: list[JsonObject]) -> RemoteThr
         comments=[_note(comment, "", "createdAt") for comment in comments],
         remote_id=str(summary.get("id") or ""),
         root_id=str(root["databaseId"]) if root else "",
+        outdated=bool(summary.get("isOutdated", False)),
     )

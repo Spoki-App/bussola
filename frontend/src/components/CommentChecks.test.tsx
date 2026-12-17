@@ -54,6 +54,7 @@ const thread: Thread = {
   line_count: 1,
   context_before: [],
   context_after: [],
+  outdated: false,
   anchor: null,
   comments: [comment],
   can_delete: true,

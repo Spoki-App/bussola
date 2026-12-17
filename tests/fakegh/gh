@@ -200,7 +200,7 @@ def served(state, conn):
 
 
 def thread_node(state, thread, summary):
-    fields = {key: thread.get(key) for key in ("id", "isResolved", "path", "line", "startLine", "diffSide")}
+    fields = {key: thread.get(key) for key in ("id", "isResolved", "isOutdated", "path", "line", "startLine", "diffSide")}
     comments = visible(thread_comments(thread))
     if summary:
         return {**fields, "comments": {"totalCount": len(comments), "nodes": [{"databaseId": item["databaseId"]} for item in comments[:1]]}}

@@ -91,6 +91,8 @@ At each refresh every unit thread, open or resolved, gets an anchor on the lates
 4. Otherwise the line is searched in the other units of the same file, which covers a whole-file unit later split into functions.
 5. If none of these finds the line, the thread is `outdated` and shows the original snippet. Its anchor still names the unit with its last unit key when the latest revision has one, so the conversation panel can go to it.
 
+A thread imported from GitHub whose line is gone has no anchor: it is a file thread with `outdated_on_forge`, read from `isOutdated` at every sync, and counts as outdated too.
+
 ## Moved code
 
 Moves are found per revision, on the base to head diff of every unit. Each run of changed rows of a unit is a hunk; its removed lines form a removed block and its added lines an added block. Units longer than 2,000 lines on either side, such as lockfiles and generated files, are skipped. Blank lines and nested unit placeholders are left out, and a block needs at least three significant lines (four or more letters, digits or underscores).

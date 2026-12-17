@@ -22,6 +22,7 @@ const outdated: Thread = {
   line_count: 1,
   context_before: [],
   context_after: [],
+  outdated: true,
   anchor: { revision_id: 1, line_offset: 1, outdated: true, unit_id: null, file_line: null, end_file_line: null },
   comments: [],
   can_delete: false,
@@ -38,12 +39,14 @@ const general: Thread = {
   side: null,
   resolvable: false,
   line_text: null,
+  outdated: false,
   anchor: null,
 }
 
 const inline: Thread = {
   ...outdated,
   id: 't3',
+  outdated: false,
   anchor: { revision_id: 1, line_offset: 1, outdated: false, unit_id: 7, file_line: 12, end_file_line: 12 },
   comments: [{ id: 'c1', thread_id: 't3', author: outdated.created_by, body: 'Why zero?\nMore text', created_at: '2026-10-28T10:00:00Z', edited_at: null, deleted: false, mine: false, remote_url: null }],
 }
@@ -79,6 +82,18 @@ describe('ThreadPanel filters', () => {
     expect(screen.getByRole('heading', { name: 'In the code' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Outdated or not shown' })).toBeTruthy()
     expect(window.localStorage.getItem('bussola.conversationFilter')).toBe('code')
+  })
+
+  it('keeps the file comments GitHub marks as outdated apart from those on the whole file', () => {
+    const onFile: Thread = { ...outdated, id: 't5', scope: 'file', kind: null, qualified_name: null, side: null, line_text: null, outdated: false, anchor: null }
+    renderPanel([onFile, { ...onFile, id: 't6', path: 'src/shop/tax.py', outdated: true }])
+
+    const section = (name: string) => screen.getByRole('heading', { name }).closest('section')
+    expect(section('Files')).toHaveTextContent('src/shop/cart.py')
+    expect(section('Files')).not.toHaveTextContent('Outdated')
+    expect(section('Outdated or not shown')).toHaveTextContent('src/shop/tax.py')
+    expect(section('Outdated or not shown')?.querySelector('.badge')).toHaveTextContent('Outdated')
+    expect(screen.queryByText('The code is no longer in the diff.')).toBeNull()
   })
 
   it('hides resolved threads until asked', () => {

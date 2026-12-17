@@ -118,6 +118,10 @@ class _Importer:
         if thread.status != status:
             thread.status = status
             self.changes += 1
+        outdated = remote.outdated and thread.scope == ThreadScope.FILE
+        if thread.outdated_on_forge != outdated:
+            thread.outdated_on_forge = outdated
+            self.changes += 1
         for note in remote.comments:
             if note.remote_id in self._known:
                 self._follow_edit(note)
