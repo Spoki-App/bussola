@@ -40,7 +40,7 @@ async function asPullRequest(page: Page, reviewId: number, number: number, state
   const pull = { number, title: `Fix ${state.toLowerCase()}`, url: `https://github.com/demo/demo/pull/${String(number)}`, author: 'someone', state, description: null }
   await page.route(new RegExp(`/api/reviews/${String(reviewId)}$`), async (route) => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), pull_request: pull } })
+    await route.fulfill({ response, json: { ...((await response.json()) as Record<string, unknown>), pull_request: pull } })
   })
   await page.route(`**/api/reviews/${String(reviewId)}/forge/sync`, (route) => route.fulfill({ json: { changes: 0, new_commits: false, state } }))
 }
@@ -61,7 +61,7 @@ test.afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('a tab shows whether its pull request was merged or closed, in light and dark, and keeps it across a reload', async ({ page }) => {
+test('a tab and the review header show whether its pull request was merged or closed, in light and dark, and the tab keeps it across a reload', async ({ page }) => {
   await page.goto(`/?token=${E2E_TOKEN}`)
   const merged = await startReview(page, 'merged-shop')
   const closed = await startReview(page, 'closed-shop')
@@ -92,6 +92,21 @@ test('a tab shows whether its pull request was merged or closed, in light and da
   expect(dark.merged).not.toBe(dark.closed)
   expect(dark.merged).not.toBe(light.merged)
   expect(dark.closed).not.toBe(light.closed)
+
+  const badge = page.locator('.review-header .pr-state')
+  const badgeColor = () => badge.evaluate((element) => getComputedStyle(element).color)
+  await page.goto(`/reviews/${String(merged)}`)
+  await expect(badge).toHaveText('merged')
+  expect(await badgeColor()).toBe(dark.merged)
+  await page.emulateMedia({ colorScheme: 'light' })
+  expect(await badgeColor()).toBe(light.merged)
+  await page.goto(`/reviews/${String(closed)}`)
+  await expect(badge).toHaveText('closed')
+  expect(await badgeColor()).toBe(light.closed)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await badgeColor()).toBe(dark.closed)
+  await page.goto(`/reviews/${String(open)}`)
+  await expect(badge).toHaveCount(0)
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.setViewportSize({ width: 640, height: 800 })

@@ -6,7 +6,7 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- A tab shows when the pull request of its review was merged or closed, without opening it: a purple merge icon for merged, a red closed icon for closed, each saying "Pull request merged" or "Pull request closed" on hover and to screen readers. The tab learns it when it is open on screen, from its checks in the background and as soon as GitHub announces it, and keeps it across a reload. The window title of a merged or closed review starts with "Merged:" or "Closed:", so it also shows on a browser tab and on the tabs of the installed app. A merged pull request no longer shows new commits on its tab, and its tab no longer asks GitHub about it in the background.
+- A tab shows when the pull request of its review was merged or closed, without opening it: a purple merge icon for merged, a red closed icon for closed, each saying "Pull request merged" or "Pull request closed" on hover and to screen readers. The tab learns it when it is open on screen, from its checks in the background and as soon as GitHub announces it, and keeps it across a reload. The window title of a merged or closed review starts with "Merged:" or "Closed:", so it also shows on a browser tab and on the tabs of the installed app. A merged pull request no longer shows new commits on its tab, and its tab no longer asks GitHub about it in the background. The "merged" badge next to the title of a review is purple, like the merged mark on the tab; "closed" stays red.
 
 ### Fixed
 

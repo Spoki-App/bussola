@@ -145,6 +145,11 @@
   --state-bg: var(--danger-bg);
 }
 
+.state-merged {
+  --state: var(--merged);
+  --state-bg: color-mix(in srgb, var(--merged) 8%, var(--bg));
+}
+
 .state-new {
   --state: var(--accent);
   --state-bg: var(--info-bg);
