@@ -4,6 +4,8 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
 ### Added
 
 - **Auto-sync**, on by default and in **Settings** under **Pull requests**. While a pull request review is open, new commits pushed to it are brought in by themselves, as **Get new commits without sending** does: the new revision is recorded and the comments of GitHub are imported, and your comments are never sent nor files marked as viewed, which stays with **Sync**. It waits while you write a comment, have a dialog open such as **Submit review** or **Merge**, the window is hidden or a **Sync** is running, stops once the pull request is merged or closed, backs off after a failure, and only one window does it when the review is open in several. Turned off, bussola contacts GitHub only when you press **Sync** or **Get new commits without sending**: no periodic sync of the comments, no listening for the events of GitHub and no checks of the tabs not on screen. The header says when it is off and turns it back on with one click.
