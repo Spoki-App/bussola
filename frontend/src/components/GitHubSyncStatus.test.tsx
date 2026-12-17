@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ConversationSync } from '../api/types'
 import type { AutoReceiveStatus } from '../hooks/useAutoReceive'
-import { setAutoSync } from '../settings/autoSync'
+import { setAutoSync, setReviewAutoSync } from '../settings/autoSync'
 import { GitHubSyncStatus } from './GitHubSyncStatus'
 
 function renderStatus(result: ConversationSync, unsentComments = 0, onReceive = vi.fn(), auto: AutoReceiveStatus = { phase: 'idle' }) {
@@ -32,7 +32,7 @@ describe('GitHubSyncStatus', () => {
     expect(await screen.findByText(/^Comments synced with GitHub at/)).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/forge/sync', expect.objectContaining({ method: 'POST' }))
     expect(screen.queryByText(/New commits/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Auto-sync is off/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/only when you press Sync/)).not.toBeInTheDocument()
   })
 
   it('points to Sync when the pull request moved on', async () => {
@@ -73,18 +73,17 @@ describe('GitHubSyncStatus', () => {
   })
 
   describe('with auto-sync off', () => {
-    it('does not contact GitHub, says so and turns it back on', async () => {
+    it('does not contact GitHub, says so and starts once it is on for this review', async () => {
       setAutoSync(false)
       const fetchMock = renderStatus({ changes: 0, new_commits: false, state: 'OPEN' }, 0, vi.fn(), { phase: 'off' })
 
-      expect(screen.getByText(/Auto-sync is off: new commits and comments come in only when you press Sync/)).toBeInTheDocument()
+      expect(screen.getByText(/New commits and comments come in only when you press Sync/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Get new commits without sending' })).not.toBeInTheDocument()
       await Promise.resolve()
       expect(fetchMock).not.toHaveBeenCalled()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Turn on auto-sync' }))
+      act(() => { setReviewAutoSync(3, true) })
 
-      expect(window.localStorage.getItem('bussola.autoSync')).toBe('true')
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/forge/sync', expect.objectContaining({ method: 'POST' }))
       })

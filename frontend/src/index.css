@@ -805,6 +805,10 @@ li + .review-tab-group {
   color: var(--muted);
 }
 
+.review-tab-mark.auto-sync-off {
+  color: var(--warning);
+}
+
 .review-tab-mark.sync {
   color: var(--accent);
 }
@@ -1171,8 +1175,51 @@ li + .review-tab-group {
 
 .review-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
+}
+
+.auto-sync-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--muted);
+  border-radius: 7px;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s;
+}
+
+.auto-sync-switch[aria-checked='true'] .switch-track {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.auto-sync-switch[aria-checked='true'] .switch-track::after {
+  background: var(--bg);
+  transform: translateX(12px);
+}
+
+.auto-sync-switch[aria-checked='false'] {
+  color: var(--muted);
 }
 
 .checkbox {
@@ -3935,6 +3982,7 @@ button.danger {
   }
 
   .review-title {
+    flex-basis: 100%;
     min-width: 0;
   }
 

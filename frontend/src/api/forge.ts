@@ -76,7 +76,7 @@ export function githubSyncInterval(auto: boolean, state: string | undefined): nu
 
 export function useGitHubSync(reviewId: number, headSha: string | undefined) {
   const client = useQueryClient()
-  const auto = useAutoSync()
+  const auto = useAutoSync(reviewId)
   return useQuery({
     queryKey: [...githubSyncKey(reviewId), headSha],
     queryFn: async () => {

@@ -1,10 +1,10 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { autoSyncEnabled, setAutoSync, syncAutoSync, useAutoSync } from './autoSync'
+import { autoSyncEnabled, setAutoSync, setReviewAutoSync, syncAutoSync, useAutoSync } from './autoSync'
 
-function Shown() {
-  return <p>{useAutoSync() ? 'on' : 'off'}</p>
+function Shown({ reviewId }: { reviewId?: number }) {
+  return <p>{useAutoSync(reviewId) ? 'on' : 'off'}</p>
 }
 
 function storageChange(key: string | null, value: string | null) {
@@ -20,8 +20,40 @@ function storageChange(key: string | null, value: string | null) {
 
 describe('auto-sync setting', () => {
   afterEach(() => {
-    setAutoSync(true)
     window.localStorage.clear()
+    setAutoSync(true)
+  })
+
+  it('is turned off for one review and leaves the others on', () => {
+    render(<Shown reviewId={1} />)
+
+    act(() => { setReviewAutoSync(1, false) })
+
+    expect(screen.getByText('off')).toBeInTheDocument()
+    expect([autoSyncEnabled(), autoSyncEnabled(1), autoSyncEnabled(2)]).toEqual([true, false, true])
+  })
+
+  it('keeps the choice of a review when the setting changes, and follows the setting again once they agree', () => {
+    setAutoSync(false)
+    setReviewAutoSync(1, true)
+    expect([autoSyncEnabled(1), autoSyncEnabled(2)]).toEqual([true, false])
+
+    setReviewAutoSync(1, false)
+    setAutoSync(true)
+
+    expect([autoSyncEnabled(1), autoSyncEnabled(2)]).toEqual([true, true])
+  })
+
+  it('follows the choice for a review made in another window, and ignores a stored value it cannot read', () => {
+    syncAutoSync()
+    render(<Shown reviewId={1} />)
+
+    storageChange('bussola.autoSync.reviews', '{"1": false, "2": "no"}')
+    expect(screen.getByText('off')).toBeInTheDocument()
+    expect(autoSyncEnabled(2)).toBe(true)
+
+    storageChange('bussola.autoSync.reviews', 'not json')
+    expect(screen.getByText('on')).toBeInTheDocument()
   })
 
   it('is on when nothing is stored and remembers a change', () => {

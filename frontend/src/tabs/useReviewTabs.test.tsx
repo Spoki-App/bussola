@@ -15,7 +15,7 @@ import { TAB_CHECK_TICK_MS } from './tabChecks'
 import { GROUP_DRAG_TYPE, TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import type { ReviewDetail } from '../api/types'
-import { setAutoSync } from '../settings/autoSync'
+import { setAutoSync, setReviewAutoSync } from '../settings/autoSync'
 import { WARM_TABS, useReviewTab, useReviewTabs } from './useReviewTabs'
 
 if (!('DragEvent' in window)) {
@@ -106,6 +106,15 @@ function seedReviewData(client: QueryClient, reviewId: number) {
 function cachedReviews(client: QueryClient): number[] {
   const ids = client.getQueryCache().getAll().flatMap((query) => reviewIdOfKey(query.queryKey) ?? [])
   return [...new Set(ids)].sort((first, second) => first - second)
+}
+
+function stubDialogs() {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false
+  }
 }
 
 describe('review tabs', () => {
@@ -383,6 +392,7 @@ describe('the state of a review on its tab', () => {
   })
 
   afterEach(() => {
+    window.localStorage.clear()
     act(() => { setAutoSync(true) })
     vi.unstubAllGlobals()
   })
@@ -402,6 +412,33 @@ describe('the state of a review on its tab', () => {
     expect(within(second).getByRole('progressbar')).toBeInTheDocument()
     expect(within(second).queryByRole('img')).toBeNull()
     expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
+  })
+
+  it('marks a tab with auto-sync off, and turns it on and off from the tab menu', () => {
+    stubDialogs()
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    act(() => {
+      for (const id of [1, 2]) {
+        store.status(id, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'open' })
+      }
+    })
+    const choose = (name: string) => {
+      fireEvent.contextMenu(screen.getByRole('link', { name: 'Review 1' }), { clientX: 10, clientY: 10 })
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Actions for Review 1' })).getByRole('button', { name }))
+    }
+    expect(within(tabBar()).queryByRole('img', { name: 'Auto-sync is off' })).toBeNull()
+
+    choose('Turn off auto-sync')
+
+    const [first, second] = within(tabBar()).getAllByRole('listitem')
+    expect(within(first).getByRole('img', { name: 'Auto-sync is off' })).toBeInTheDocument()
+    expect(within(second).queryByRole('img')).toBeNull()
+
+    choose('Turn on auto-sync')
+
+    expect(within(tabBar()).queryByRole('img', { name: 'Auto-sync is off' })).toBeNull()
   })
 
   it('marks a tab whose pull request is merged or closed, apart from one still open', () => {
@@ -632,6 +669,26 @@ describe('the state of a review on its tab', () => {
     vi.useRealTimers()
   })
 
+  it('leaves alone only the tabs with auto-sync off', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(Response.json(url.endsWith('/forge/sync') ? { changes: 0, new_commits: false, state: 'OPEN' } : { counts, approved: 2, total: 4, open_threads: 0, unsent_comments: 0, pull_request: null })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    setReviewAutoSync(1, false)
+    renderTabs()
+    visit(1)
+    visit(2)
+    visit(3)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(GITHUB_SYNC_INTERVAL_MS + TAB_CHECK_TICK_MS) })
+
+    const asked = fetchMock.mock.calls.map(([url]) => url)
+    expect(asked).toContain('/api/reviews/2/forge/sync')
+    expect(asked).not.toContain('/api/reviews/1/forge/sync')
+    vi.useRealTimers()
+  })
+
   describe('with the events of GitHub', () => {
     const detail = (id: number) => ({ id, counts, approved: 2, total: 4, open_threads: id, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1' } })
     let asked: string[]
@@ -714,6 +771,20 @@ describe('the state of a review on its tab', () => {
       expect(FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN)).toHaveLength(0)
     })
 
+    it('listens only for the reviews with auto-sync on', () => {
+      setReviewAutoSync(1, false)
+      renderTabs()
+      visit(1)
+      visit(2)
+      const listening = () => FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN).map((source) => source.url)
+
+      expect(listening()).toEqual(['/api/pulls/events?review=2'])
+
+      act(() => { setReviewAutoSync(1, true) })
+
+      expect(listening()).toEqual(['/api/pulls/events?review=2&review=1'])
+    })
+
     it('updates the review on screen without asking GitHub again', async () => {
       const { client } = renderTabs()
       visit(1)
@@ -757,12 +828,7 @@ describe('the state of a review on its tab', () => {
 
 describe('tab groups in the bar', () => {
   beforeEach(() => {
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-      this.open = true
-    }
-    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-      this.open = false
-    }
+    stubDialogs()
     localStorage.clear()
     act(() => { navigate('/') })
   })

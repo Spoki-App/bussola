@@ -34,7 +34,7 @@ export const SETTINGS: Setting[] = [
     category: 'Pull requests',
     name: 'Auto-sync',
     description:
-      'On by default. While a pull request review is open, sync its comments with GitHub and bring in new commits by itself, without sending your comments or marking files as viewed. Turned off, nothing reaches GitHub until you press Sync.',
+      'On by default. While a pull request review is open, sync its comments with GitHub and bring in new commits by itself, without sending your comments or marking files as viewed. Turned off, nothing reaches GitHub until you press Sync. The Auto-sync switch next to Sync on a pull request changes it for that one only.',
     render: () => <AutoSyncCheckbox />,
   },
   {

@@ -7,6 +7,7 @@ import { navigate, reviewPath } from '../navigation'
 import { carriesGroup, carriesTab, endTabDrag, readDragged, startGroupDrag, startTabDrag, type Dragged } from './tabDrag'
 import { progressPercent } from '../review/logic'
 import { plural } from '../review/text'
+import { useAutoSync } from '../settings/autoSync'
 import { barItems, dropSlot, type DropSlot, type GroupItem, type TabItem } from './tabBar'
 import { groupOf, groupTitle, tabsIn, type TabPlace } from './tabGroups'
 import { lastClosed, tabLabel, type TabList, type TabStatus } from './tabList'
@@ -63,13 +64,23 @@ function PullStateMark({ state }: { state: FinishedState }) {
   )
 }
 
-function TabMarks({ status }: { status: TabStatus }) {
+const AUTO_SYNC_OFF = 'Auto-sync is off'
+
+function TabMarks({ reviewId, status }: { reviewId: number; status: TabStatus }) {
+  const autoSync = useAutoSync(reviewId)
   const threads = status.openThreads > 0 ? plural(status.openThreads, 'open thread') : null
   const sync = syncNote(status)
   const finished = finishedState(status)
   return (
     <>
       {finished && <PullStateMark state={finished} />}
+      {status.pullRequest && !finished && !autoSync && (
+        <span className="review-tab-mark auto-sync-off" role="img" aria-label={AUTO_SYNC_OFF} title={AUTO_SYNC_OFF}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M5.5 3.5v9M10.5 3.5v9" />
+          </svg>
+        </span>
+      )}
       {threads && (
         <span className="review-tab-mark threads" role="img" aria-label={threads} title={threads}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -230,7 +241,7 @@ export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, groups, 
         >
           {label}
         </a>
-        {tab.status && <TabMarks status={tab.status} />}
+        {tab.status && <TabMarks reviewId={tab.reviewId} status={tab.status} />}
         <IconButton className="review-tab-close" label={`Close ${label}`} icon={<CloseIcon />} onClick={() => { onClose(tab.reviewId) }} />
         {tab.status && (
           <CourseStrip

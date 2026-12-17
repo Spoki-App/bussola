@@ -2,11 +2,10 @@ import { describeError } from '../api/client'
 import { GITHUB_SYNC_INTERVAL_MS, useGitHubSync } from '../api/forge'
 import type { AutoReceiveStatus } from '../hooks/useAutoReceive'
 import { plural } from '../review/text'
-import { setAutoSync } from '../settings/autoSync'
 
-const SYNC_TITLE = `Auto-sync is on: comments, replies, edits and resolved threads are synced with GitHub every ${String(GITHUB_SYNC_INTERVAL_MS / 60000)} minutes while this page is open, and when you come back to it. New commits are brought in as a new revision without sending your comments or marking files as viewed. Turn it off in Settings, Pull requests.`
+const SYNC_TITLE = `Auto-sync is on: comments, replies, edits and resolved threads are synced with GitHub every ${String(GITHUB_SYNC_INTERVAL_MS / 60000)} minutes while this page is open, and when you come back to it. New commits are brought in as a new revision without sending your comments or marking files as viewed. Turn it off with the Auto-sync switch next to Sync.`
 
-const OFF_TITLE = 'Auto-sync is off: bussola does not contact GitHub by itself for this review. Sync (r) brings in the new commits and comments and sends yours. Turn it on here or in Settings, Pull requests.'
+const OFF_TITLE = 'Auto-sync is off for this pull request: bussola does not contact GitHub by itself for it. Sync (r) brings in the new commits and comments and sends yours. Turn it on with the Auto-sync switch next to Sync.'
 
 const RECEIVE_TITLE = 'Fetch the new commits and the comments from GitHub without sending your comments, so you can check them against the new code first.'
 
@@ -63,13 +62,10 @@ export function GitHubSyncStatus({ reviewId, headSha, unsentComments, busy, onRe
     <>
       {off ? (
         <p className="muted sync-status" title={OFF_TITLE}>
-          {'Auto-sync is off: new commits and comments come in only when you press Sync. '}
-          <button type="button" className="link" onClick={() => { setAutoSync(true) }}>
-            Turn on auto-sync
-          </button>
+          New commits and comments come in only when you press Sync.
           {!newCommits && unsentComments > 0 && (
             <>
-              {' \u00b7 '}
+              {' '}
               <ReceiveButton busy={busy} onReceive={onReceive} className="link" />
             </>
           )}

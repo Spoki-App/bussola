@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 import { useModalDialog } from '../hooks/useModalDialog'
+import { setReviewAutoSync, useAutoSync } from '../settings/autoSync'
 import { GROUP_COLORS, MAX_GROUP_NAME_LENGTH, groupOf, groupTitle, type TabGroup } from './tabGroups'
 import type { ReviewTab, TabList } from './tabList'
 import type { GroupActions } from './useReviewTabs'
@@ -68,6 +69,7 @@ interface TabMenuProps {
 }
 
 export function TabMenu({ list, tab, label, point, actions, onGroupCreated, onCloseTab, onClose }: TabMenuProps) {
+  const autoSync = useAutoSync(tab.reviewId)
   const own = groupOf(list, tab.group)
   const others = list.groups.filter((group) => group !== own)
   const choose = (action: () => void) => () => {
@@ -85,6 +87,9 @@ export function TabMenu({ list, tab, label, point, actions, onGroupCreated, onCl
       ))}
       {own && <button type="button" onClick={choose(() => { actions.assign(tab.reviewId, null) })}>Remove from group</button>}
       <hr />
+      {tab.status?.pullRequest && (
+        <button type="button" onClick={choose(() => { setReviewAutoSync(tab.reviewId, !autoSync) })}>{`Turn ${autoSync ? 'off' : 'on'} auto-sync`}</button>
+      )}
       <button type="button" onClick={choose(onCloseTab)}>Close tab</button>
     </Menu>
   )
