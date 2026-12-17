@@ -6,6 +6,9 @@ import type { SourceFile } from '../api/navigation'
 import type { AiChatMessage, MergeOptions, PublishOutcome, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDiff } from '../api/types'
 import type { PendingLink } from '../review/linkFocus'
 import { setDiffLayout } from '../hooks/useDiffLayout'
+import { AUTO_RECEIVE_RETRY_MS, announceReceived, autoReceiveGate, leaseKey } from '../review/autoReceive'
+import { holdAutoSync } from '../review/autoSyncHold'
+import { setAutoSync } from '../settings/autoSync'
 import { DEFAULT_DIFF_LAYOUT } from '../settings/diffLayout'
 import { bringNear, installIntersectionObserver } from '../test/intersectionObserver'
 import { ReviewPage, type ReviewExtensions } from './ReviewPage'
@@ -110,10 +113,13 @@ describe('ReviewPage window title', () => {
 
 describe('ReviewPage new commits with comments not sent yet', () => {
   afterEach(() => {
+    act(() => { setAutoSync(true) })
+    window.localStorage.clear()
     vi.unstubAllGlobals()
   })
 
-  it('gets the new commits without sending the comments', async () => {
+  it('gets the new commits without sending the comments, also with auto-sync off', async () => {
+    setAutoSync(false)
     const fetchMock = vi.fn((url: string) => {
       if (url === '/api/reviews/3/refresh') {
         return Promise.resolve(Response.json({ revision: { ...revision, number: 2 }, created: true, warning: null }))
@@ -131,6 +137,250 @@ describe('ReviewPage new commits with comments not sent yet', () => {
     expect(await screen.findByText('New commits found: revision 2 recorded. Your comments were not sent.')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/refresh', expect.objectContaining({ method: 'POST', body: JSON.stringify({ fetch: true }) }))
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/reviews/3/sync')
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/reviews/3/forge/sync')
+  })
+})
+
+interface AutoServer {
+  state?: string
+  unsent?: number
+  refresh?: () => Promise<Response>
+  sync?: () => Promise<Response>
+}
+
+function stubAutoServer({ state = 'OPEN', unsent = 2, refresh, sync }: AutoServer = {}) {
+  let received = false
+  const calls: string[] = []
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${url}`)
+    if (url === '/api/reviews/3/refresh') {
+      if (refresh) {
+        return refresh()
+      }
+      received = true
+      return Promise.resolve(Response.json({ revision: { ...revision, id: 5, number: 2, head_sha: 'c' }, created: true, warning: null }))
+    }
+    if (url === '/api/reviews/3/sync') {
+      received = true
+      return sync ? sync() : Promise.resolve(Response.json(synced))
+    }
+    if (url === '/api/reviews/3/forge/sync') {
+      return Promise.resolve(Response.json({ changes: 0, new_commits: !received, state }))
+    }
+    if (url === '/api/reviews/3/forge/merge') {
+      return Promise.resolve(Response.json(mergeOptions))
+    }
+    if (url === '/api/reviews/3') {
+      const detail = reviewWithTitle('feat: title')
+      const pull = detail.pull_request && { ...detail.pull_request, state }
+      return Promise.resolve(Response.json({ ...detail, pull_request: pull, unsent_comments: unsent, latest_revision: received ? { ...revision, id: 5, number: 2, head_sha: 'c' } : revision }))
+    }
+    return Promise.resolve(Response.json([]))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return {
+    calls,
+    count: (call: string) => calls.filter((made) => made === call).length,
+    receivedElsewhere: () => { received = true },
+  }
+}
+
+const mergeOptions: MergeOptions = {
+  head_sha: 'b',
+  methods: ['squash'],
+  default_method: 'squash',
+  commit_texts: { squash: { title: 'feat: title (#34)', message: '' } },
+  blockers: [],
+  branch_deletion: 'optional',
+}
+
+const GITHUB_CALLS = ['POST /api/reviews/3/forge/sync', 'POST /api/reviews/3/refresh', 'POST /api/reviews/3/sync']
+
+function flush() {
+  return act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+}
+
+const REFRESH = 'POST /api/reviews/3/refresh'
+
+describe('ReviewPage auto-sync', () => {
+  let hidden = false
+
+  beforeEach(() => {
+    hidden = false
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    window.localStorage.clear()
+    autoReceiveGate.reset()
+  })
+
+  afterEach(() => {
+    act(() => { setAutoSync(true) })
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(document, 'hidden')
+  })
+
+  it('brings in new commits by itself, without sending comments or marking files as viewed', async () => {
+    const server = stubAutoServer()
+    const fetchMock = vi.mocked(fetch)
+    renderPage()
+
+    expect(await screen.findByText('Auto-sync brought in the new commits. New commits found: revision 2 recorded. 2 comments not sent yet: press Sync to send them.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/refresh', expect.objectContaining({ method: 'POST', body: JSON.stringify({ fetch: true }) }))
+    await waitFor(() => { expect(screen.getByText('Revision 2')).toBeInTheDocument() })
+    await flush()
+    expect(server.count(REFRESH)).toBe(1)
+    expect(server.calls).not.toContain('POST /api/reviews/3/sync')
+    expect(screen.queryByText(/New commits were pushed/)).not.toBeInTheDocument()
+    expect(window.localStorage.getItem(leaseKey(3))).toContain('"done":true')
+  })
+
+  it('leaves GitHub alone while it is off, and Sync still works', async () => {
+    setAutoSync(false)
+    const server = stubAutoServer()
+    renderPage()
+
+    expect(await screen.findByText(/Auto-sync is off: new commits and comments come in only when you press Sync/)).toBeInTheDocument()
+    await flush()
+    expect(server.calls.filter((call) => GITHUB_CALLS.includes(call))).toEqual([])
+
+    fireEvent.keyDown(window, { key: 'r' })
+
+    await waitFor(() => { expect(server.count('POST /api/reviews/3/sync')).toBe(1) })
+    expect(server.count(REFRESH)).toBe(0)
+  })
+
+  it('starts at once when it is turned on from the header', async () => {
+    setAutoSync(false)
+    const server = stubAutoServer()
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on auto-sync' }))
+
+    await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
+    expect(await screen.findByText(/^Auto-sync brought in the new commits/)).toBeInTheDocument()
+  })
+
+  it('waits while the window is hidden and goes on when it is shown again', async () => {
+    hidden = true
+    const server = stubAutoServer()
+    renderPage()
+
+    expect(await screen.findByText(/New commits were pushed to this pull request/)).toBeInTheDocument()
+    await flush()
+    expect(server.count(REFRESH)).toBe(0)
+
+    hidden = false
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+
+    await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
+  })
+
+  it('waits for the comment being written or the dialog open, then brings the commits in', async () => {
+    const release = holdAutoSync()
+    const server = stubAutoServer({ unsent: 0 })
+    renderPage()
+
+    expect(await screen.findByText('New commits were pushed to this pull request. Auto-sync brings them in once you finish the comment you are writing and close any open dialog.')).toBeInTheDocument()
+    await flush()
+    expect(server.count(REFRESH)).toBe(0)
+
+    act(release)
+
+    await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
+    expect(await screen.findByText('Auto-sync brought in the new commits. New commits found: revision 2 recorded.')).toBeInTheDocument()
+  })
+
+  it('waits while the Merge dialog is open', async () => {
+    const server = stubAutoServer()
+    const release = holdAutoSync()
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    act(release)
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(0)
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
+  })
+
+  it.each(['MERGED', 'CLOSED'])('stops once the pull request is %s', async (state) => {
+    const server = stubAutoServer({ state })
+    renderPage()
+
+    await waitFor(() => { expect(server.count('POST /api/reviews/3/forge/sync')).toBe(1) })
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(0)
+  })
+
+  it('never runs next to a manual Sync', async () => {
+    let finishSync: (response: Response) => void = () => undefined
+    const server = stubAutoServer({ sync: () => new Promise((resolve) => { finishSync = resolve }) })
+    const release = holdAutoSync()
+    renderPage()
+    await screen.findByText(/New commits were pushed to this pull request/)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sync/ }))
+    await waitFor(() => { expect(server.count('POST /api/reviews/3/sync')).toBe(1) })
+    act(release)
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(0)
+
+    await act(async () => {
+      finishSync(Response.json({ ...synced, refresh: { revision: { ...revision, id: 5, number: 2, head_sha: 'c' }, created: true, warning: null } }))
+      await Promise.resolve()
+    })
+    await waitFor(() => { expect(screen.getByText('Revision 2')).toBeInTheDocument() })
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(0)
+  })
+
+  it('backs off after a failure instead of trying again at once', async () => {
+    const server = stubAutoServer({ refresh: () => Promise.resolve(Response.json({ detail: 'gh: rate limit exceeded' }, { status: 502 })) })
+    renderPage()
+
+    expect(await screen.findByText(/Auto-sync could not bring them in \(gh: rate limit exceeded\) and tries again later/)).toBeInTheDocument()
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(1)
+    expect(autoReceiveGate.waitMs(3, 'b', Date.now())).toBeGreaterThan(AUTO_RECEIVE_RETRY_MS - 5000)
+    expect(screen.getByRole('button', { name: 'Get new commits without sending' })).toBeEnabled()
+    expect(screen.queryByText(/^Request failed/)).not.toBeInTheDocument()
+  })
+
+  it('treats a refresh that found nothing new as a failure to retry later', async () => {
+    const server = stubAutoServer({ refresh: () => Promise.resolve(Response.json({ revision, created: false, warning: 'Could not fetch (offline). Checked the local branch instead.' })) })
+    renderPage()
+
+    expect(await screen.findByText(/Auto-sync could not bring them in \(Could not fetch \(offline\)\. Checked the local branch instead\.\)/)).toBeInTheDocument()
+    await flush()
+
+    expect(server.count(REFRESH)).toBe(1)
+  })
+
+  it('leaves the commits to another window that is bringing them in, and follows it when it is done', async () => {
+    window.localStorage.setItem(leaseKey(3), JSON.stringify({ owner: 'other-window', headSha: 'b', until: Date.now() + 60_000, done: false }))
+    const server = stubAutoServer()
+    renderPage()
+
+    expect(await screen.findByText(/New commits were pushed to this pull request/)).toBeInTheDocument()
+    await flush()
+    expect(server.count(REFRESH)).toBe(0)
+
+    const reads = server.count('GET /api/reviews/3')
+    server.receivedElsewhere()
+    announceReceived({ reviewId: 3, source: 'other-window' })
+
+    expect(await screen.findByText('Revision 2')).toBeInTheDocument()
+    expect(server.count('GET /api/reviews/3')).toBeGreaterThan(reads)
+    await flush()
+    expect(server.count(REFRESH)).toBe(0)
+    expect(screen.queryByText(/New commits were pushed/)).not.toBeInTheDocument()
   })
 })
 

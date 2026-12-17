@@ -8,10 +8,12 @@ import App from './App'
 import './index.css'
 import { followLaunches } from './launch'
 import { applyCodeFont, loadCodeFont } from './settings/codeFont'
+import { syncAutoSync } from './settings/autoSync'
 import { syncDiffWrap } from './settings/diffWrap'
 import { syncTheme } from './settings/theme'
 
 applyCodeFont(loadCodeFont())
+syncAutoSync()
 syncDiffWrap()
 syncTheme()
 followLaunches()

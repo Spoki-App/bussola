@@ -18,6 +18,7 @@ import { ThreadView } from './components/ThreadView'
 import { useSearch } from './navigation'
 import { ReviewPage } from './pages/ReviewPage'
 import { AskAiContext, sameRange, snippetLabel, type ChatSnippetDraft } from './review/askAi'
+import { useAutoSyncHold } from './review/autoSyncHold'
 import { linkFocusFromSearch, needsThreads, resolveLinkFocus } from './review/linkFocus'
 import { unitTitle } from './review/logic'
 import { moveLinksByUnit } from './review/moves'
@@ -58,6 +59,7 @@ export function ReviewRoute({ reviewId }: { reviewId: number }) {
   const [compareStart, setCompareStart] = useState<CompareStart | null>(null)
   const [comparison, setComparison] = useState<ComparisonRequest | null>(null)
   const moveLinks = useMemo(() => moveLinksByUnit(moves.data ?? []), [moves.data])
+  useAutoSyncHold(draft !== null || compareStart !== null)
   const { mutate: createThread, isPending: creating, error: createError } = useCreateThread(reviewId)
   const threadsByUnit = useMemo(() => {
     const grouped = new Map<number, Thread[]>()

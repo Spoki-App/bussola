@@ -15,6 +15,7 @@ import { TAB_CHECK_TICK_MS } from './tabChecks'
 import { GROUP_DRAG_TYPE, TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import type { ReviewDetail } from '../api/types'
+import { setAutoSync } from '../settings/autoSync'
 import { WARM_TABS, useReviewTab, useReviewTabs } from './useReviewTabs'
 
 if (!('DragEvent' in window)) {
@@ -382,6 +383,7 @@ describe('the state of a review on its tab', () => {
   })
 
   afterEach(() => {
+    act(() => { setAutoSync(true) })
     vi.unstubAllGlobals()
   })
 
@@ -464,6 +466,21 @@ describe('the state of a review on its tab', () => {
     vi.useRealTimers()
   })
 
+  it('checks no tab by itself while auto-sync is off', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const fetchMock = vi.fn(() => Promise.resolve(Response.json({ changes: 0, new_commits: true, state: 'OPEN' })))
+    vi.stubGlobal('fetch', fetchMock)
+    setAutoSync(false)
+    renderTabs()
+    visit(1)
+    visit(2)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(GITHUB_SYNC_INTERVAL_MS + TAB_CHECK_TICK_MS) })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
   describe('with the events of GitHub', () => {
     const detail = (id: number) => ({ id, counts, approved: 2, total: 4, open_threads: id, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1' } })
     let asked: string[]
@@ -499,6 +516,23 @@ describe('the state of a review on its tab', () => {
 
       await waitFor(() => { expect(store.list().tabs[0].status?.newCommits).toBe(true) })
       expect(asked).toEqual(['GET /api/reviews/1'])
+    })
+
+    it('does not listen while auto-sync is off, and starts again when it is turned on', () => {
+      setAutoSync(false)
+      renderTabs()
+      visit(1)
+      visit(2)
+
+      expect(FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN)).toHaveLength(0)
+
+      act(() => { setAutoSync(true) })
+
+      expect(FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN).map((source) => source.url)).toEqual(['/api/pulls/events?review=2&review=1'])
+
+      act(() => { setAutoSync(false) })
+
+      expect(FakeEventSource.opened.filter((source) => source.readyState === FakeEventSource.OPEN)).toHaveLength(0)
     })
 
     it('updates the review on screen without asking GitHub again', async () => {

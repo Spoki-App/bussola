@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { PublishOutcome, SyncResult } from '../api/types'
-import { receivedMessage, syncMessage } from './sync'
+import { autoReceivedMessage, receivedMessage, syncMessage } from './sync'
 
 const revision = { id: 2, number: 2, head_sha: 'b', base_sha: 'a', merge_base_sha: 'a', created_at: '2026-10-28T10:00:00Z' }
 
@@ -17,6 +17,18 @@ describe('receivedMessage', () => {
   it('says what arrived and that nothing was sent', () => {
     expect(receivedMessage({ revision, created: true, warning: null })).toBe('New commits found: revision 2 recorded. Your comments were not sent.')
     expect(receivedMessage({ revision, created: false, warning: 'Could not fetch.' })).toBe('No new commits. Could not fetch. Your comments were not sent.')
+  })
+})
+
+describe('autoReceivedMessage', () => {
+  it('says auto-sync brought the commits in and what still waits for Sync', () => {
+    expect(autoReceivedMessage({ revision, created: true, warning: null }, 0)).toBe('Auto-sync brought in the new commits. New commits found: revision 2 recorded.')
+    expect(autoReceivedMessage({ revision, created: true, warning: null }, 1)).toBe(
+      'Auto-sync brought in the new commits. New commits found: revision 2 recorded. 1 comment not sent yet: press Sync to send it.',
+    )
+    expect(autoReceivedMessage({ revision, created: true, warning: 'Could not fetch the base.' }, 3)).toBe(
+      'Auto-sync brought in the new commits. New commits found: revision 2 recorded. Could not fetch the base. 3 comments not sent yet: press Sync to send them.',
+    )
   })
 })
 

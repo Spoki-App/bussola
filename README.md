@@ -121,7 +121,7 @@ Models, endpoints, limits and prompts: [AI providers](https://github.com/Spoki-A
 
 - **Local.** Reviews, approvals and comments live in one SQLite file on your machine. Code is read only from git, never from your working tree.
 - **Locked to you.** The server listens on `127.0.0.1`, every call needs a session token, and requests for other hosts are rejected.
-- **Quiet.** The network is used only for `git fetch`, `gh` (when you sync, or while a pull request review is open, every few minutes and to listen for its changes), the AI provider you chose, and once a day a request to PyPI for the latest bussola version, which sends nothing about you or your code (plus its release notes from GitHub when you open **Read more**). `BUSSOLA_UPDATE_CHECK=0` turns it off.
+- **Quiet.** The network is used only for `git fetch`, `gh` (when you sync, or while a pull request review is open, every few minutes and to listen for its changes, unless auto-sync is off in **Settings**), the AI provider you chose, and once a day a request to PyPI for the latest bussola version, which sends nothing about you or your code (plus its release notes from GitHub when you open **Read more**). `BUSSOLA_UPDATE_CHECK=0` turns it off.
 - **No tokens stored.** GitHub goes through your own `gh` login.
 
 Details: [Security](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#security) and [Data](https://github.com/Spoki-App/bussola/blob/main/docs/GUIDE.md#data). Report vulnerabilities privately: [SECURITY.md](https://github.com/Spoki-App/bussola/blob/main/SECURITY.md).

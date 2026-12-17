@@ -18,6 +18,11 @@ export function receivedMessage(refresh: RefreshResult): string {
   return [...refreshParts(refresh), 'Your comments were not sent.'].join(' ')
 }
 
+export function autoReceivedMessage(refresh: RefreshResult, unsent: number): string {
+  const kept = unsent > 0 ? [`${plural(unsent, 'comment')} not sent yet: press Sync to send ${unsent === 1 ? 'it' : 'them'}.`] : []
+  return ['Auto-sync brought in the new commits.', ...refreshParts(refresh), ...kept].join(' ')
+}
+
 export function syncMessage(result: SyncResult): string {
   const { refresh, published, publish_error: publishError, marked_viewed: markedViewed, viewed_error: viewedError } = result
   const parts = refreshParts(refresh)
