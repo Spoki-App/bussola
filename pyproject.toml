@@ -81,7 +81,8 @@ max-args = 5
 max-statements = 60
 
 [tool.basedpyright]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
+extraPaths = ["src", "scripts"]
 exclude = ["src/bussola/static", "frontend", "**/__pycache__"]
 pythonVersion = "3.12"
 typeCheckingMode = "recommended"
@@ -95,4 +96,5 @@ reportMissingSuperCall = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = "-ra"

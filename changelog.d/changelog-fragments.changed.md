@@ -1,0 +1,1 @@
+- Pull requests add their changelog entry as a file in `changelog.d/` instead of editing `CHANGELOG.md`, so pull requests open at the same time no longer conflict on it. CI checks that every pull request adds one, and a release collects them into `CHANGELOG.md` and the GitHub release notes.

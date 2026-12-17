@@ -28,6 +28,8 @@ If a change trades one of these for something else, say so in the pull request.
 | `src/bussola/api/` | HTTP routes and schemas |
 | `frontend/` | React UI, built into `src/bussola/static/` |
 | `redirect/` | The static page on `bussola.spoki.com` that turns `https://bussola.spoki.com/<path>` into `bussola://<path>`, deployed to GitHub Pages |
+| `changelog.d/` | One changelog fragment per pull request, collected into `CHANGELOG.md` at release |
+| `scripts/` | `release.sh` and `changelog.py`, which checks and collects the changelog fragments |
 | `tests/` | Backend tests; `tests/fakegh` is the fake `gh` used by the GitHub tests, `tests/fakelsp` the fake language server, `tests/fakeclaude` the fake `claude` used by the AI tests |
 | `docs/design.md` | The rules behind units, approvals, threads and GitHub sync |
 
@@ -50,6 +52,7 @@ Run these before opening a pull request; CI runs the same ones.
 
 ```bash
 uv run ruff format --check . && uv run ruff check . && uv run basedpyright && uv run pytest
+python3 scripts/changelog.py check --base origin/main
 npm --prefix frontend run lint && npm --prefix frontend run typecheck && npm --prefix frontend test && node --test 'redirect/*.test.js'
 npm --prefix frontend run build && npm --prefix frontend run e2e
 ```
@@ -72,12 +75,12 @@ rm dev.db
 - Prefer self-explanatory names over comments.
 - Every behaviour change comes with a test. Backend tests go through the HTTP API where possible (`tests/apiclient.py`).
 - Update the [README](README.md) or [docs/GUIDE.md](docs/GUIDE.md) when user-visible behaviour changes, and [docs/design.md](docs/design.md) when the rules behind it change.
-- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+- Add a changelog fragment, `changelog.d/<short-slug>.<category>.md` with `<category>` one of `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`, holding your entry as a Markdown list item, such as `- **Bulk approve:** approve the selected units in one step.` Do not edit [CHANGELOG.md](CHANGELOG.md): a release collects the fragments into it. CI fails a pull request without a valid fragment or with an edit to `CHANGELOG.md`. The format is in [changelog.d/README.md](changelog.d/README.md).
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `test:`, `chore:`).
 - English, short sentences, and no em dash characters (a test checks).
 
 ## Releases (maintainers)
 
-`scripts/release.sh X.Y.Z` on a clean `main` sets the package version, moves the `## [Unreleased]` notes under the new version, commits, tags `vX.Y.Z` and pushes. The Release workflow then builds the UI and the package, publishes it to PyPI and creates the GitHub release with the same notes.
+`scripts/release.sh X.Y.Z` on a clean `main` collects the changelog with `scripts/changelog.py release X.Y.Z`: the entries under `## [Unreleased]`, if any, and every fragment in `changelog.d/` go under `## [X.Y.Z] - <date>`, grouped as Added, Changed, Deprecated, Removed, Fixed and Security, and the fragments are deleted. It then sets the package version, commits, tags `vX.Y.Z` and pushes. To release through a pull request instead, run `python3 scripts/changelog.py release X.Y.Z` and `uv version X.Y.Z` on a branch: the changelog check accepts a pull request that only changes `CHANGELOG.md`, `pyproject.toml` and `uv.lock` and deletes the fragments it collected; tag its merge commit `vX.Y.Z`. The Release workflow refuses a tag whose commit still has fragments in `changelog.d/` or no section for its version, then builds the UI and the package, publishes it to PyPI and creates the GitHub release with the notes of that section.
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
