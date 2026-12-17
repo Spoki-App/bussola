@@ -5,7 +5,7 @@ import type { ReviewPullRequest } from '../api/types'
 import { PullRequestDescription } from './PullRequestDescription'
 
 function pull(description: string | null): ReviewPullRequest {
-  return { number: 7, title: 'Sum the items', url: 'https://github.com/acme/widgets/pull/7', author: 'bob', state: 'OPEN', description }
+  return { number: 7, title: 'Sum the items', url: 'https://github.com/acme/widgets/pull/7', author: 'bob', state: 'OPEN', description, approval: null }
 }
 
 describe('PullRequestDescription', () => {

@@ -47,6 +47,7 @@ def test_reviewing_a_pull_request_fetches_its_code_and_links_it(api: ApiClient, 
         "author": "bob",
         "state": "OPEN",
         "description": "Sums the items instead of returning zero.\n\n- [x] tested",
+        "approval": None,
     }
     assert api.states(review["id"]) == {"app.py::total": "new"}
     assert api.call("GET", f"/repos/{repo}/pulls")["pulls"][0]["review_id"] == review["id"]

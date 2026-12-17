@@ -29,7 +29,7 @@ function reviewWithTitle(title: string): ReviewDetail {
     open_threads: 0,
     total_threads: 0,
     last_session_at: null,
-    pull_request: { number: 34, title, url: null, author: null, state: 'OPEN', description: null },
+    pull_request: { number: 34, title, url: null, author: null, state: 'OPEN', description: null, approval: null },
     pull_request_review: true,
     unsent_comments: 0,
     comments_to_check: [],

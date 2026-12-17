@@ -17,7 +17,7 @@ function review(state: string | null, linked = true): Review {
     open_threads: 0,
     total_threads: 0,
     last_session_at: null,
-    pull_request: linked ? { number: 7, title: 'Sum', url: null, author: null, state, description: null } : null,
+    pull_request: linked ? { number: 7, title: 'Sum', url: null, author: null, state, description: null, approval: null } : null,
     pull_request_review: linked,
   }
 }

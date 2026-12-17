@@ -9,7 +9,7 @@ const REPOS: Repo[] = [
 ]
 
 function pull(number: number, title: string): ReviewPullRequest {
-  return { number, title, url: null, author: 'someone', state: 'OPEN', description: null }
+  return { number, title, url: null, author: 'someone', state: 'OPEN', description: null, approval: null }
 }
 
 function review(id: number, fields: Partial<Review>): Review {

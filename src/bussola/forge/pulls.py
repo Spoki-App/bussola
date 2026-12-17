@@ -212,6 +212,7 @@ def _save_link(store: Store, review: Review, provider: str, repository: str, pul
         url=pull.url,
         state=pull.state,
         description=pull.body,
+        approval=pull.approval,
         synced_at=utcnow(),
     )
     return store.forge.save_link(link)

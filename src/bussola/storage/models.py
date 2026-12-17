@@ -215,6 +215,7 @@ class ForgeLink(Base):
     description: Mapped[str | None] = mapped_column(default=None)
     synced_at: Mapped[datetime | None] = mapped_column(default=None)
     conversation_cursor: Mapped[str | None] = mapped_column(default=None)
+    approval: Mapped[str | None] = mapped_column(default=None)
     id: Mapped[int] = mapped_column(primary_key=True, init=False)
     created_at: Mapped[datetime] = mapped_column(default_factory=utcnow)
 

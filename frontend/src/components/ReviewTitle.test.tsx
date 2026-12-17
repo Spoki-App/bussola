@@ -8,7 +8,7 @@ function review(state: string | null): Review {
   return {
     head_ref: 'feature',
     base_ref: 'main',
-    pull_request: { number: 7, title: 'Fix', url: null, author: null, state, description: null },
+    pull_request: { number: 7, title: 'Fix', url: null, author: null, state, description: null, approval: null },
   } as Review
 }
 

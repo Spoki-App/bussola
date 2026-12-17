@@ -27,6 +27,7 @@ from bussola.forge.base import (
     MergeOptions,
     MergeRequest,
     NoteSource,
+    PullApproval,
     PullRequest,
     PullRequestReview,
     PullSignal,
@@ -571,7 +572,15 @@ def _pull_request(item: JsonObject) -> PullRequest:
         unresolved_threads=sum(1 for thread in _nodes(item.get("reviewThreads")) if not thread.get("isResolved", False)),
         body=str(item.get("body") or ""),
         reviews=_reviews(item.get("reviews")),
+        approval=_approval(item),
     )
+
+
+def _approval(item: JsonObject) -> PullApproval | None:
+    decisions = {item.get("reviewDecision")} - {None, ""} or {review.get("state") for review in _nodes(item.get("latestOpinionatedReviews"))}
+    if "CHANGES_REQUESTED" in decisions:
+        return PullApproval.CHANGES_REQUESTED
+    return PullApproval.APPROVED if "APPROVED" in decisions else None
 
 
 def _reviews(reviews: list[JsonObject] | JsonObject | None) -> tuple[PullRequestReview, ...]:

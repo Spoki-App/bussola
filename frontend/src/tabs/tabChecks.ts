@@ -5,6 +5,7 @@ import { getJson, postJson } from '../api/client'
 import { applyGitHubSync } from '../api/forge'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
+import { pullApproval } from '../review/pullApproval'
 import { reviewStatus } from '../review/reviewFilter'
 import { autoSyncEnabled, useAutoSyncedReviews } from '../settings/autoSync'
 import type { TabStatus } from './tabList'
@@ -24,6 +25,7 @@ export function tabStatus(review: ReviewDetail, newCommits: boolean): TabStatus 
     newCommits: review.pull_request && pullState === 'open' ? newCommits : false,
     pullRequest: review.pull_request !== null,
     pullState,
+    approval: pullApproval(review),
   }
 }
 

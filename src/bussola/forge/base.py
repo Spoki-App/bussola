@@ -43,6 +43,11 @@ class PullRequestReview:
     submitted_at: str
 
 
+class PullApproval(StrEnum):
+    APPROVED = "approved"
+    CHANGES_REQUESTED = "changes_requested"
+
+
 @dataclass(frozen=True)
 class PullRequest:
     number: int
@@ -59,6 +64,7 @@ class PullRequest:
     unresolved_threads: int = 0
     body: str = ""
     reviews: tuple[PullRequestReview, ...] = ()
+    approval: PullApproval | None = None
 
     def reviewed_at(self, login: str | None) -> str | None:
         if not login:
