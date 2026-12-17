@@ -4,6 +4,10 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Bulk approve and revoke:** tick units, file headers, or files and folders in the **Files** bar (a folder or file shows a dash when only some of its units are selected, and shift-click selects a range of units), then use the bar at the bottom of the column: **Approve (n)** approves the selected units that still need review, removals included, and **Revoke (n)** revokes your approvals of them, approved lines included, each in one step. `x` selects the focused unit, `a` approves the selection and `Esc` clears it. The selection is cleared when a new revision arrives.
+
 ### Fixed
 
 - **Update now** works when bussola was installed with uv at a set version, such as `uv tool install bussola==0.6.0`. It ran `uv tool upgrade bussola`, which keeps that version, and failed with "bussola 0.6.0 is still the installed version". It now runs `uv tool install bussola@latest` for such an install, and shows that command to run by hand.
