@@ -8,7 +8,7 @@ from bussola.forge.conversation import import_conversation
 from bussola.git import GitError, GitRepo
 from bussola.git.repo import DEFAULT_REMOTE
 from bussola.review.context import ReviewContext
-from bussola.review.repos import open_repo, register_repo
+from bussola.review.repos import register_repo
 from bussola.review.revisions import RefreshResult, refresh_review
 from bussola.storage.models import ForgeLink, Repo, Review, Reviewer, utcnow
 from bussola.storage.repositories import Store
@@ -60,16 +60,19 @@ class ConversationSync:
 
 def find_repo_for(store: Store, adapter: ForgeAdapter, repository: str, candidates: Callable[[], Iterable[Path]]) -> Repo:
     for repo in store.reviews.list_repos():
-        if Path(repo.path).is_dir() and github_remote(adapter, open_repo(repo), repository) is not None:
+        if _is_clone_of(adapter, Path(repo.path), repository):
             return repo
     for path in candidates():
-        try:
-            matches = github_remote(adapter, GitRepo(path), repository) is not None
-        except GitError:
-            continue
-        if matches:
+        if _is_clone_of(adapter, path, repository):
             return register_repo(store, path)
     raise NoLocalCloneError(f"No local clone of github.com/{repository} was found. Add its folder as a repository first.")
+
+
+def _is_clone_of(adapter: ForgeAdapter, path: Path, repository: str) -> bool:
+    try:
+        return github_remote(adapter, GitRepo(path), repository) is not None
+    except (GitError, OSError):
+        return False
 
 
 def is_pull_request_review(review: Review) -> bool:
