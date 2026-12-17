@@ -255,6 +255,8 @@ export interface PullSyncResult {
   failed: string[]
 }
 
+export type PullApproval = 'approved' | 'changes_requested'
+
 export interface ReviewPullRequest {
   number: number
   title: string | null
@@ -262,6 +264,7 @@ export interface ReviewPullRequest {
   author: string | null
   state: string | null
   description: string | null
+  approval: PullApproval | null
 }
 
 export interface ForgeOverview {

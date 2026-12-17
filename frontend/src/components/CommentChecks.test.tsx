@@ -74,7 +74,7 @@ function reviewWith(toCheck: string[], revisionId = 5): ReviewDetail {
     open_threads: 0,
     total_threads: 1,
     last_session_at: null,
-    pull_request: { number: 7, title: 'Sum', url: null, author: null, state: 'OPEN', description: null },
+    pull_request: { number: 7, title: 'Sum', url: null, author: null, state: 'OPEN', description: null, approval: null },
     pull_request_review: true,
     unsent_comments: toCheck.length,
     comments_to_check: toCheck,

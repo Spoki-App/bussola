@@ -805,6 +805,43 @@ li + .review-tab-group {
   color: var(--muted);
 }
 
+.pull-approval.approved {
+  --state: var(--success);
+  --state-bg: var(--success-bg);
+}
+
+.pull-approval.changes_requested {
+  --state: var(--danger);
+  --state-bg: var(--danger-bg);
+}
+
+.review-tab-mark.pull-approval {
+  color: var(--state);
+}
+
+.review-tab-mark.pull-approval svg {
+  stroke-width: 1.8;
+}
+
+.badge.pull-approval {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  vertical-align: middle;
+  letter-spacing: 0;
+}
+
+.badge.pull-approval svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .review-tab-mark.auto-sync-off {
   color: var(--warning);
 }

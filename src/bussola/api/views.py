@@ -18,7 +18,7 @@ from bussola.api.schemas import (
     RowApprovalOut,
     UnitOut,
 )
-from bussola.forge.base import ForgeStatus, MergeOptions, PullRequest
+from bussola.forge.base import ForgeStatus, MergeOptions, PullApproval, PullRequest
 from bussola.forge.publish import PublishResult, unsent_comments
 from bussola.forge.pulls import is_pull_request_review
 from bussola.review.comment_checks import comments_to_check
@@ -80,7 +80,15 @@ def review_summary_out(data: ReviewData, repo: Repo) -> ReviewOut:
 
 
 def _pull_out(link: ForgeLink) -> ReviewPullOut:
-    return ReviewPullOut(number=link.pr_number, title=link.title, url=link.url, author=link.author, state=link.state, description=link.description)
+    return ReviewPullOut(
+        number=link.pr_number,
+        title=link.title,
+        url=link.url,
+        author=link.author,
+        state=link.state,
+        description=link.description,
+        approval=PullApproval(link.approval) if link.approval else None,
+    )
 
 
 def review_detail_out(context: ReviewContext, repo: Repo) -> ReviewDetailOut:

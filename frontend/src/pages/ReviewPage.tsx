@@ -21,6 +21,7 @@ import { GitHubSyncStatus } from '../components/GitHubSyncStatus'
 import { Icon, IconButton } from '../components/IconButton'
 import { LinkPullRequest } from '../components/LinkPullRequest'
 import { MergeDialog } from '../components/MergeDialog'
+import { PullApprovalBadge } from '../components/PullApproval'
 import { PullRequestDescription } from '../components/PullRequestDescription'
 import { RateImpact } from '../components/RateImpact'
 import { ReviewTitle } from '../components/ReviewTitle'
@@ -54,6 +55,7 @@ import {
 } from '../review/linkFocus'
 import { ReviewLinkContext, reviewLinkMaker } from '../review/reviewLink'
 import { reviewPageTitle } from '../review/reviewName'
+import { pullApproval } from '../review/pullApproval'
 import { SUBMIT_STEPS, submittedMessage, type SubmitStep } from '../review/submitReview'
 import { autoReceivedMessage, receivedMessage } from '../review/sync'
 import { buildUnitTree, unitsInOrder } from '../review/unitTree'
@@ -128,6 +130,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
   const receive = useReceive(review.id)
   const finish = useFinishReview(review.id)
   const revision = review.latest_revision
+  const approval = pullApproval(review)
   const [submitted, setSubmitted] = useState<{ result: ReviewSubmitResult; step: SubmitStep } | null>(null)
   const conversation = useGitHubSync(review.id, isPullRequest ? revision?.head_sha : undefined).data
   const autoReceive = useAutoReceive({
@@ -194,6 +197,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
         </Link>
         <h1>
           <ReviewTitle review={review} />
+          {approval && <PullApprovalBadge approval={approval} />}
         </h1>
         {review.pull_request?.url && (
           <p className="meta">

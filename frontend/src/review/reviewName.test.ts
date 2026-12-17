@@ -4,7 +4,7 @@ import type { ReviewPullRequest } from '../api/types'
 import { reviewDocumentTitle, reviewPageTitle } from './reviewName'
 
 function pull(number: number, title: string | null, state: string | null = 'OPEN'): ReviewPullRequest {
-  return { number, title, url: null, author: null, state, description: null }
+  return { number, title, url: null, author: null, state, description: null, approval: null }
 }
 
 describe('reviewDocumentTitle', () => {

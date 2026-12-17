@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react'
 
 import { CourseStrip } from '../components/Badges'
+import { PullApprovalMark } from '../components/PullApproval'
 import { Icon, IconButton } from '../components/IconButton'
 import { Link } from '../Link'
 import { navigate, reviewPath } from '../navigation'
@@ -74,6 +75,7 @@ function TabMarks({ reviewId, status }: { reviewId: number; status: TabStatus })
   return (
     <>
       {finished && <PullStateMark state={finished} />}
+      {status.approval && <PullApprovalMark approval={status.approval} />}
       {status.pullRequest && !finished && !autoSync && (
         <span className="review-tab-mark auto-sync-off" role="img" aria-label={AUTO_SYNC_OFF} title={AUTO_SYNC_OFF}>
           <svg viewBox="0 0 16 16" aria-hidden="true">

@@ -1,5 +1,6 @@
-import type { UnitState } from '../api/types'
+import type { PullApproval, UnitState } from '../api/types'
 import { STATE_ORDER } from '../review/logic'
+import { isPullApproval } from '../review/pullApproval'
 import { isReviewStatus, type ReviewStatus } from '../review/reviewFilter'
 import { isRecord } from '../settings/storage'
 import { arranged, groupOf, inGroup, moveInto, parseGroups, visibleTabs, withGroupChange, type TabGroup, type TabPlace } from './tabGroups'
@@ -13,6 +14,7 @@ export interface TabStatus {
   newCommits: boolean
   pullRequest: boolean
   pullState: ReviewStatus
+  approval: PullApproval | null
 }
 
 export interface ReviewTab {
@@ -91,6 +93,7 @@ function sameStatus(first: TabStatus | undefined, second: TabStatus): boolean {
     first.newCommits === second.newCommits &&
     first.pullRequest === second.pullRequest &&
     first.pullState === second.pullState &&
+    first.approval === second.approval &&
     STATE_ORDER.every((state) => first.counts[state] === second.counts[state])
   )
 }
@@ -165,6 +168,7 @@ function parseStatus(value: unknown): TabStatus | undefined {
     newCommits: value.newCommits,
     pullRequest: value.pullRequest,
     pullState: value.pullRequest && isReviewStatus(value.pullState) ? value.pullState : 'open',
+    approval: isPullApproval(value.approval) ? value.approval : null,
   }
 }
 

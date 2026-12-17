@@ -28,7 +28,8 @@ REVIEWS = f"totalCount {PAGE_INFO} edges {{ cursor node {{ databaseId state auth
 THREAD_FIELDS = "id isResolved isOutdated path line startLine diffSide"
 FULL_THREADS = f"{PAGE_INFO} nodes {{ {THREAD_FIELDS} comments(first: 100) {{ {NOTES} }} }}"
 THREAD_SUMMARIES = f"{PAGE_INFO} nodes {{ {THREAD_FIELDS} comments(first: 1) {{ totalCount nodes {{ databaseId }} }} }}"
-PULL_FIELDS = "number title url state isDraft body headRefOid headRefName baseRefName isCrossRepository author { login }"
+APPROVAL_FIELDS = "reviewDecision latestOpinionatedReviews(first: 100, writersOnly: true) { nodes { state } }"
+PULL_FIELDS = f"number title url state isDraft body headRefOid headRefName baseRefName isCrossRepository author {{ login }} {APPROVAL_FIELDS}"
 
 
 def _conversation_query(threads: str) -> str:

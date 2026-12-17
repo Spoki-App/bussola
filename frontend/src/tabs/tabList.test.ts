@@ -127,6 +127,7 @@ const STATUS: TabStatus = {
   newCommits: false,
   pullRequest: true,
   pullState: 'open',
+  approval: null,
 }
 
 describe('tab status', () => {
@@ -176,5 +177,12 @@ describe('tab status', () => {
     expect(stored({ ...STATUS, pullState: 'all' })).toBe('open')
     expect(stored({ ...STATUS, pullState: 7 })).toBe('open')
     expect(stored({ ...STATUS, pullRequest: false, pullState: 'merged' })).toBe('open')
+  })
+
+  it('keeps the approval of a pull request, and reads an unknown one as none', () => {
+    const stored = (approval: unknown) => parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: { ...STATUS, approval } }] }).tabs[0].status?.approval
+
+    expect([stored('approved'), stored('changes_requested'), stored('APPROVED'), stored('toString'), stored(undefined)]).toEqual(['approved', 'changes_requested', null, null, null])
+    expect(withStatus(withStatus(opened(1), 1, STATUS), 1, { ...STATUS, approval: 'approved' }).tabs[0].status?.approval).toBe('approved')
   })
 })

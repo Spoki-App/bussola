@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bussola.ai.config import AiOperationConfig
-from bussola.forge.base import BranchDeletion, MergeMethod, ReviewEvent
+from bussola.forge.base import BranchDeletion, MergeMethod, PullApproval, ReviewEvent
 from bussola.navigation.navigator import Origin, Resolver, TargetRole
 from bussola.review.ai_review import AiReviewPhase, RunStatus
 from bussola.review.comment_checks import CommentVerdict
@@ -80,6 +80,7 @@ class ReviewPullOut(BaseModel):
     author: str | None
     state: str | None
     description: str | None = None
+    approval: PullApproval | None = None
 
 
 class ReviewOut(BaseModel):
