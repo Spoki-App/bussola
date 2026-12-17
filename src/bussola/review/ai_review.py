@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from bussola.ai.base import AiCancelledError, AiProvider, Cancellation, SharedPrompt
 from bussola.ai.batch import BatchResult, run_batch
 from bussola.ai.runner import AiRunner, AiTask, EditablePrompt
+from bussola.ai.text import restored_line_breaks
 from bussola.ai.tools import Toolbox
 from bussola.errors import ConflictError
 from bussola.git import GitError
@@ -100,7 +101,7 @@ class LinePlace(Protocol):
 
 
 def clipped_body(body: str) -> str:
-    text = body.strip()
+    text = restored_line_breaks(body.strip())
     if not text:
         raise ValueError("must not be blank")
     return text if len(text) <= MAX_FINDING_CHARACTERS else text[:MAX_FINDING_CHARACTERS] + CLIPPED_COMMENT
@@ -452,7 +453,12 @@ class _GroupReviewer:
             context.store.commit()
             raise
         findings = [{"thread_id": thread.id, "place": place, "body": body} for thread, place, body in created]
-        part = self._units(group, rated) | {"summary": answer.summary.strip(), "findings": findings, "lookups": tool_lookups(toolbox), "error": None}
+        part = self._units(group, rated) | {
+            "summary": restored_line_breaks(answer.summary.strip()),
+            "findings": findings,
+            "lookups": tool_lookups(toolbox),
+            "error": None,
+        }
         self.record.part(part)
         context.store.commit()
         return len(created), reviewed

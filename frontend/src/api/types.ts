@@ -582,6 +582,13 @@ export interface AiChatSnippet {
   code: string
 }
 
+export interface AiChatChange {
+  thread_id: string | null
+  place: string
+  change: 'resolved' | 'reopened' | 'edited'
+  error: string | null
+}
+
 export interface AiChatMessage {
   id: number
   role: 'user' | 'assistant'
@@ -589,6 +596,7 @@ export interface AiChatMessage {
   snippets: AiChatSnippet[]
   lookups: AiReviewLookup[]
   comments: AiReviewFinding[]
+  changes: AiChatChange[]
   links: AiReviewLink[]
   provider_label: string | null
   model: string | null

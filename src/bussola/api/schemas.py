@@ -851,6 +851,13 @@ class AiChatSnippetOut(BaseModel):
     code: str
 
 
+class AiChatChangeOut(BaseModel):
+    thread_id: str | None
+    place: str
+    change: Literal["resolved", "reopened", "edited"]
+    error: str | None
+
+
 class AiChatMessageOut(BaseModel):
     id: int
     role: Literal["user", "assistant"]
@@ -858,6 +865,7 @@ class AiChatMessageOut(BaseModel):
     snippets: list[AiChatSnippetOut]
     lookups: list[AiReviewLookupOut]
     comments: list[AiReviewFindingOut]
+    changes: list[AiChatChangeOut]
     links: list[AiReviewLinkOut]
     provider_label: str | None
     model: str | None

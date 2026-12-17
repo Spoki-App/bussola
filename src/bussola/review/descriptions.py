@@ -9,6 +9,7 @@ from pydantic import AfterValidator, BaseModel, Field, field_validator
 from bussola.ai.base import AiProvider, Cancellation
 from bussola.ai.batch import BatchResult, run_batch
 from bussola.ai.runner import AiRunner, AiTask, EditablePrompt
+from bussola.ai.text import restored_line_breaks
 from bussola.errors import InvalidRequestError
 from bussola.review.context import ReviewContext
 from bussola.review.keys import KeyTuple, key_of
@@ -56,7 +57,7 @@ class UnitInsight(BaseModel):
     @field_validator("description")
     @classmethod
     def _trimmed(cls, description: str) -> str:
-        return _not_blank(description.strip())
+        return _not_blank(restored_line_breaks(description.strip()))
 
 
 class UnitRating(BaseModel):

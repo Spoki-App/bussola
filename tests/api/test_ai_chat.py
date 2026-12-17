@@ -52,7 +52,7 @@ def test_a_question_is_answered_with_the_pull_request_and_the_selected_code(bill
     assert "The conversation so far" not in request.prompt
     assert request.tools is not None
     assert [tool.name for tool in request.tools.definitions] == ["find_definition", "find_usages", "read_file", "search", "unit_diff", "read_comments"]
-    assert request.schema["required"] == ["answer", "comments"]
+    assert request.schema["required"] == ["answer", "comments", "thread_changes", "comment_edits"]
     assert (question["role"], question["body"], question["links"]) == ("user", "Why 1.2?", [])
     assert question["snippets"] == [
         {"unit": "app.py::total", "path": "app.py", "side": "after", "first_line": 2, "last_line": 2, "code": "2:     return sum(items) * 1.2"}
@@ -216,17 +216,17 @@ def test_the_chat_reads_the_comments_left_on_the_code_with_their_replies(billing
     assert "Looks good overall" not in every
     assert "Never mind this" not in every
     assert "A deleted thread" not in every
-    assert every.index("On app.py::total, line 2 after (open):") < every.index("On app.py, the whole file (open):")
-    assert every.index("On app.py, the whole file (open):") < every.index("On app.py::name, lines 5-6 after (resolved):")
-    assert "On app.py::total, line 2 after (open):\nAlice (you) wrote:\n<comment-" in every
+    assert every.index("On app.py::total, line 2 after (open), thread ") < every.index("On app.py, the whole file (open), thread ")
+    assert every.index("On app.py, the whole file (open), thread ") < every.index("On app.py::name, lines 5-6 after (resolved), thread ")
+    assert f"On app.py::total, line 2 after (open), thread {tax['id']}:\nAlice (you) wrote, comment {tax['comments'][0]['id']}:\n<comment-" in every
     assert "\nWhy 1.2?\n</comment-" in every
-    assert "Alice (you) replied:\n<comment-" in every
+    assert "Alice (you) replied, comment " in every
     assert "\nIt is the VAT rate.\n</comment-" in every
-    assert on_name.startswith("On app.py::name, lines 5-6 after (resolved):\nAlice (you) wrote:")
+    assert on_name.startswith(f"On app.py::name, lines 5-6 after (resolved), thread {renamed['id']}:\nAlice (you) wrote, comment ")
     assert "Why 1.2?" not in on_name and "Split this file?" not in on_name
     assert elsewhere == "No comments on shop.py."
-    assert "On app.py::total, line 2 after (open):" in open_on_app
-    assert "On app.py, the whole file (open):" in open_on_app
+    assert "On app.py::total, line 2 after (open), thread " in open_on_app
+    assert "On app.py, the whole file (open), thread " in open_on_app
     assert "Why rename?" not in open_on_app and "(resolved)" not in open_on_app
     assert [lookup["tool"] for lookup in reply["lookups"]] == ["read_comments"] * 4
     assert "read_comments lists the comments reviewers left on the code" in provider.requests[0].system
@@ -251,7 +251,7 @@ def test_comments_on_lines_that_changed_since_are_read_as_outdated(billing: GitF
 
     [result] = results
     assert result.startswith(
-        "On app.py::total, after, on lines that are no longer in the reviewed version, which read: return sum(items) * 1.2 (open, outdated):"
+        "On app.py::total, after, on lines that are no longer in the reviewed version, which read: return sum(items) * 1.2 (open, outdated), thread "
     )
     assert "\nWhy 1.2?\n" in result
 
@@ -271,3 +271,88 @@ def test_a_pull_request_without_comments_on_the_code_says_so(billing: GitFixture
     send(api, review_id, "Any comments?")
 
     assert results == ["No one has commented on the code of this pull request yet."]
+
+
+def test_threads_are_resolved_and_reopened_when_the_reviewer_asks(billing: GitFixture, data_dir: Path, config_file: Path) -> None:
+    changes: list[Json] = []
+    provider = FakeProvider(lambda _: {"answer": "Resolved the tax one, reopened the rename.", "thread_changes": changes}, {"answer": "Yes."})
+    api = client(billing, data_dir, config_file, provider)
+    review_id = api.start_review()
+    tax = comment_on(api, review_id, "app.py::total", 1, "Why 1.2?")
+    renamed = comment_on(api, review_id, "app.py::name", 0, "Why rename?")
+    kept = comment_on(api, review_id, "app.py::name", 1, "And this?")
+    api.call("PATCH", f"/threads/{renamed['id']}", body={"status": "resolved"})
+    changes += [
+        {"thread": tax["id"], "status": "resolved"},
+        {"thread": renamed["id"], "status": "open"},
+        {"thread": kept["id"], "status": "open"},
+        {"thread": "missing", "status": "resolved"},
+    ]
+
+    _, answer = send(api, review_id, "Resolve the comments that are addressed and reopen the rename")
+
+    statuses = {thread["id"]: thread["status"] for thread in api.call("GET", f"/reviews/{review_id}/threads")}
+    assert statuses == {tax["id"]: "resolved", renamed["id"]: "open", kept["id"]: "open"}
+    assert answer["changes"] == [
+        {"thread_id": tax["id"], "place": "app.py::total, line 2 after", "change": "resolved", "error": None},
+        {"thread_id": renamed["id"], "place": "app.py::name, line 5 after", "change": "reopened", "error": None},
+        {"thread_id": None, "place": "Unknown comment", "change": "resolved", "error": "The AI named a thread that does not exist"},
+    ]
+    assert api.call("GET", f"/reviews/{review_id}/ai-chat")[1] == answer
+    assert "thread_changes: an empty list, unless the reviewer's new message asks" in provider.requests[0].system
+
+    send(api, review_id, "Did you resolve it?")
+
+    assert "You changed these comments:\n- On app.py::total, line 2 after: resolved\n- On app.py::name, line 5 after: reopened" in provider.requests[1].prompt
+
+
+def test_the_reviewer_can_have_their_own_comments_rewritten(billing: GitFixture, data_dir: Path, config_file: Path) -> None:
+    edits: list[Json] = []
+    provider = FakeProvider(lambda _: {"answer": "Rewritten.", "comment_edits": edits})
+    api = client(billing, data_dir, config_file, provider)
+    review_id = api.start_review()
+    tax = comment_on(api, review_id, "app.py::total", 1, "why 1.2??")
+    long = comment_on(api, review_id, "app.py::name", 0, "x" * 2_000)
+    edits += [{"comment": tax["comments"][0]["id"], "body": " Where does the 1.2 rate come from? "}, {"comment": long["comments"][0]["id"], "body": "Short"}]
+
+    _, answer = send(api, review_id, "Make my comments more polite")
+
+    bodies = {thread["id"]: thread["comments"][0]["body"] for thread in api.call("GET", f"/reviews/{review_id}/threads")}
+    assert bodies == {tax["id"]: "Where does the 1.2 rate come from?", long["id"]: "x" * 2_000}
+    assert answer["changes"] == [
+        {"thread_id": tax["id"], "place": "app.py::total, line 2 after", "change": "edited", "error": None},
+        {"thread_id": None, "place": "Unknown comment", "change": "edited", "error": "The AI can only edit your own comments that it read in full"},
+    ]
+
+
+def test_a_comment_changed_or_deleted_while_the_model_answers_is_left_alone(billing: GitFixture, data_dir: Path, config_file: Path) -> None:
+    started: list[Json] = []
+
+    def answer(_: AiRequest) -> Json:
+        tax, name = started
+        api.call("PATCH", f"/comments/{tax['comments'][0]['id']}", body={"body": "Edited by hand"})
+        api.call("DELETE", f"/threads/{name['id']}")
+        return {
+            "answer": "Done.",
+            "thread_changes": [{"thread": name["id"], "status": "resolved"}],
+            "comment_edits": [{"comment": tax["comments"][0]["id"], "body": "Rewritten"}],
+        }
+
+    api = client(billing, data_dir, config_file, FakeProvider(answer))
+    review_id = api.start_review()
+    started += [comment_on(api, review_id, "app.py::total", 1, "Why 1.2?"), comment_on(api, review_id, "app.py::name", 0, "Why rename?")]
+
+    _, reply = send(api, review_id, "Rewrite the first and resolve the second")
+
+    [thread] = api.call("GET", f"/reviews/{review_id}/threads")
+    assert thread["comments"][0]["body"] == "Edited by hand"
+    assert [change["error"] for change in reply["changes"]] == ["The thread was deleted", "The comment changed while the AI was answering"]
+
+
+def test_an_answer_with_its_line_breaks_escaped_twice_is_shown_with_real_ones(billing: GitFixture, data_dir: Path, config_file: Path) -> None:
+    api = client(billing, data_dir, config_file, FakeProvider({"answer": 'Click \\"Resolve\\".\\n\\n1. **Tax:** fixed.\\n   - `rate` exists.'}))
+    review_id = api.start_review()
+
+    _, answer = send(api, review_id, "What is fixed?")
+
+    assert answer["body"] == 'Click "Resolve".\n\n1. **Tax:** fixed.\n   - `rate` exists.'

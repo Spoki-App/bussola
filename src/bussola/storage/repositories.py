@@ -203,8 +203,8 @@ class SqlThreadRepository(_SqlRepository):
         query = select(Thread).where(Thread.review_id.in_(review_ids), Thread.deleted_at.is_(None)).order_by(Thread.created_at)
         return list(self._session.scalars(query))
 
-    def get_thread(self, thread_id: str) -> Thread | None:
-        thread = self._session.get(Thread, thread_id)
+    def get_thread(self, thread_id: str, *, fresh: bool = False) -> Thread | None:
+        thread = self._session.get(Thread, thread_id, populate_existing=fresh)
         return thread if thread is not None and thread.deleted_at is None else None
 
     def add_thread(self, thread: Thread) -> Thread:
@@ -213,8 +213,8 @@ class SqlThreadRepository(_SqlRepository):
     def comments(self, thread_ids: list[str]) -> list[Comment]:
         return list(self._session.scalars(select(Comment).where(Comment.thread_id.in_(thread_ids)).order_by(Comment.created_at)))
 
-    def get_comment(self, comment_id: str) -> Comment | None:
-        return self._session.get(Comment, comment_id)
+    def get_comment(self, comment_id: str, *, fresh: bool = False) -> Comment | None:
+        return self._session.get(Comment, comment_id, populate_existing=fresh)
 
     def add_comment(self, comment: Comment) -> Comment:
         return self._add(comment)
