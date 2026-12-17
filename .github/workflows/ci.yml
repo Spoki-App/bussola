@@ -16,6 +16,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changelog:
+    name: Changelog fragment
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@v7
+      - name: Check that the pull request adds a changelog fragment and leaves CHANGELOG.md alone
+        run: uv run --no-project python scripts/changelog.py check --base HEAD^1
+
   backend:
     name: Backend (Python ${{ matrix.python }})
     runs-on: self-hosted
