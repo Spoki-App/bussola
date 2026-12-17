@@ -13,6 +13,10 @@ class RateLimitError(ForgeError):
     pass
 
 
+class UnknownOutcomeError(ForgeError):
+    pass
+
+
 class ReviewEvent(StrEnum):
     COMMENT = "COMMENT"
     APPROVE = "APPROVE"
