@@ -817,3 +817,303 @@ describe('ReviewPage on a very large pull request', () => {
     await waitFor(() => { expect(onFocusChange).toHaveBeenLastCalledWith(58) })
   })
 })
+
+describe('ReviewPage bulk selection', () => {
+  function selectableUnit(id: number, path: string, overrides: Partial<Unit> = {}): Unit {
+    return {
+      id,
+      revision_id: 2,
+      path,
+      old_path: null,
+      module: null,
+      kind: 'function',
+      qualified_name: `f${String(id)}`,
+      state: 'new',
+      change_type: 'modified',
+      base_changed: false,
+      approval_id: null,
+      row_approvable: false,
+      rows_total: 0,
+      rows_approved: 0,
+      binary: false,
+      image: false,
+      todo: true,
+      action: 'approve',
+      open_threads: 0,
+      head_start: 1,
+      head_end: 2,
+      ...overrides,
+    }
+  }
+
+  const approved: Partial<Unit> = { state: 'approved', approval_id: 'a2', todo: false, action: 'revoke' }
+  const partial: Partial<Unit> = { state: 'partial', rows_total: 3, rows_approved: 1, row_approvable: true, kind: 'module', qualified_name: '' }
+
+  interface Server {
+    calls: { url: string; body: unknown }[]
+    revision: typeof revision
+    units: Unit[]
+    failBulk: boolean
+  }
+
+  function serveSelection(): Server {
+    const server: Server = {
+      calls: [],
+      revision,
+      units: [selectableUnit(1, 'a.py'), selectableUnit(2, 'a.py', approved), selectableUnit(3, 'lib/b.py'), selectableUnit(4, 'lib/b.py', partial), selectableUnit(5, 'lib/c.py')],
+      failBulk: false,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+        if (init?.method === 'POST' && url.includes('/approvals')) {
+          server.calls.push({ url, body })
+        }
+        if (url === '/api/reviews/3') {
+          return Promise.resolve(Response.json({ ...reviewWithTitle('feat: many units'), latest_revision: server.revision }))
+        }
+        if (url.startsWith('/api/reviews/3/units?')) {
+          return Promise.resolve(Response.json(server.units))
+        }
+        if (url.includes('/diff')) {
+          return new Promise(() => undefined)
+        }
+        if (url === '/api/reviews/3/approvals/bulk' || url === '/api/reviews/3/approvals/bulk-revoke') {
+          if (server.failBulk) {
+            return Promise.resolve(Response.json({ detail: 'Units not found in this revision: 1' }, { status: 404 }))
+          }
+          const ids = (body as { unit_ids: number[] }).unit_ids
+          const key = url.endsWith('bulk') ? 'approved_unit_ids' : 'revoked_unit_ids'
+          return Promise.resolve(Response.json({ approvals: [], row_approvals: [], [key]: ids, skipped_unit_ids: [] }))
+        }
+        if (url === '/api/reviews/3/sync') {
+          return Promise.resolve(Response.json(synced))
+        }
+        return Promise.resolve(Response.json([]))
+      }),
+    )
+    return server
+  }
+
+  function checkbox(name: string): HTMLInputElement {
+    return screen.getByRole('checkbox', { name })
+  }
+
+  function bar() {
+    return screen.getByRole('toolbar', { name: 'Selected units' })
+  }
+
+  beforeEach(() => {
+    window.localStorage.setItem('bussola.unitFilter', 'all')
+    installIntersectionObserver()
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows no bar until a unit is selected, then counts what can be approved and revoked', async () => {
+    serveSelection()
+    renderPage()
+    await screen.findByRole('checkbox', { name: 'Select f1' })
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected units' })).not.toBeInTheDocument()
+
+    fireEvent.click(checkbox('Select f1'))
+    fireEvent.click(checkbox('Select f2'))
+
+    expect(within(bar()).getByText('2 units selected')).toBeInTheDocument()
+    expect(within(bar()).getByRole('button', { name: 'Approve (1)' })).toBeEnabled()
+    expect(within(bar()).getByRole('button', { name: 'Revoke (1)' })).toBeEnabled()
+    expect(document.getElementById('unit-1')).toHaveClass('selected')
+  })
+
+  it('approves the selected units that need it in one request and clears the selection', async () => {
+    const server = serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f1' }))
+    fireEvent.click(checkbox('Select f2'))
+    fireEvent.click(checkbox('Select f5'))
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Approve (2)' }))
+
+    expect(await screen.findByText('Approved 2 units.')).toBeInTheDocument()
+    expect(server.calls).toEqual([{ url: '/api/reviews/3/approvals/bulk', body: { revision_id: 2, unit_ids: [5, 1] } }])
+    expect(screen.queryByRole('toolbar', { name: 'Selected units' })).not.toBeInTheDocument()
+    expect(checkbox('Select f1')).not.toBeChecked()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    expect(screen.queryByText('Approved 2 units.')).not.toBeInTheDocument()
+  })
+
+  it('revokes approvals and approved lines of the selected units without loading their diffs', async () => {
+    const server = serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select the units of lib/b.py' }))
+    fireEvent.click(checkbox('Select f2'))
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Revoke (2)' }))
+
+    expect(await screen.findByText('Revoked your approval of 2 units.')).toBeInTheDocument()
+    expect(server.calls).toEqual([{ url: '/api/reviews/3/approvals/bulk-revoke', body: { revision_id: 2, unit_ids: [4, 2] } }])
+  })
+
+  it('disables an action with nothing to do in the selection', async () => {
+    serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f2' }))
+
+    expect(within(bar()).getByRole('button', { name: 'Approve (0)' })).toBeDisabled()
+
+    fireEvent.click(checkbox('Select f2'))
+    fireEvent.click(checkbox('Select f1'))
+
+    expect(within(bar()).getByRole('button', { name: 'Revoke (0)' })).toBeDisabled()
+  })
+
+  it('keeps the selection and shows why when a bulk action fails', async () => {
+    const server = serveSelection()
+    server.failBulk = true
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f1' }))
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Approve (1)' }))
+
+    expect(await within(bar()).findByRole('alert')).toHaveTextContent('Units not found in this revision: 1')
+    expect(checkbox('Select f1')).toBeChecked()
+  })
+
+  it('selects every unit under a folder of the file tree and shows partly selected folders and files', async () => {
+    serveSelection()
+    renderPage()
+    const folder = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Select folder lib' })
+
+    fireEvent.click(folder)
+
+    expect(within(bar()).getByText('3 units selected')).toBeInTheDocument()
+    expect(folder).toBeChecked()
+    expect(checkbox('Select the units of lib/b.py')).toBeChecked()
+    expect(checkbox('Select file lib/c.py')).toBeChecked()
+
+    fireEvent.click(checkbox('Select f3'))
+
+    expect(folder.indeterminate).toBe(true)
+    expect(checkbox('Select file lib/b.py').indeterminate).toBe(true)
+    expect(checkbox('Select the units of lib/b.py').indeterminate).toBe(true)
+    expect(checkbox('Select file lib/c.py').indeterminate).toBe(false)
+
+    fireEvent.click(folder)
+
+    expect(folder).toBeChecked()
+    expect(folder.indeterminate).toBe(false)
+
+    fireEvent.click(folder)
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected units' })).not.toBeInTheDocument()
+    expect(checkbox('Select file lib/b.py')).not.toBeChecked()
+  })
+
+  it('selects a range of units with shift-click', async () => {
+    serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f3' }))
+
+    fireEvent.click(checkbox('Select f1'), { shiftKey: true })
+
+    expect(within(bar()).getByText('4 units selected')).toBeInTheDocument()
+    expect(checkbox('Select Module code')).toBeChecked()
+    expect(checkbox('Select f2')).not.toBeChecked()
+
+    fireEvent.click(checkbox('Select f5'), { shiftKey: true })
+
+    expect(within(bar()).getByText('2 units selected')).toBeInTheDocument()
+    expect(checkbox('Select f5')).not.toBeChecked()
+    expect(checkbox('Select f1')).not.toBeChecked()
+    expect(checkbox('Select f3')).toBeChecked()
+  })
+
+  it('selects the focused unit with x, approves the selection with a and clears it with Esc or the button', async () => {
+    const server = serveSelection()
+    renderPage()
+    await screen.findByRole('checkbox', { name: 'Select f1' })
+
+    fireEvent.keyDown(window, { key: 'x' })
+    expect(checkbox('Select f3')).toBeChecked()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(checkbox('Select f3')).not.toBeChecked()
+
+    fireEvent.keyDown(window, { key: 'x' })
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Clear selection' }))
+    expect(screen.queryByRole('toolbar', { name: 'Selected units' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'x' })
+    fireEvent.keyDown(window, { key: 'a' })
+
+    await waitFor(() => { expect(server.calls).toEqual([{ url: '/api/reviews/3/approvals/bulk', body: { revision_id: 2, unit_ids: [5] } }]) })
+  })
+
+  it('approves or revokes only the focused unit with a when nothing is selected', async () => {
+    const server = serveSelection()
+    renderPage()
+    await screen.findByRole('checkbox', { name: 'Select f1' })
+
+    fireEvent.keyDown(window, { key: 'a' })
+
+    await waitFor(() => { expect(server.calls).toEqual([{ url: '/api/reviews/3/approvals', body: { unit_id: 3 } }]) })
+  })
+
+  it('leaves Esc to an open dialog', async () => {
+    serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f1' }))
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    const inside = document.createElement('button')
+    dialog.append(inside)
+    document.body.append(dialog)
+
+    fireEvent.keyDown(inside, { key: 'Escape' })
+
+    expect(checkbox('Select f1')).toBeChecked()
+    dialog.remove()
+  })
+
+  it('acts only on selected units still listed, and clears the selection when a new revision arrives', async () => {
+    const server = serveSelection()
+    renderPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select f1' }))
+    fireEvent.click(checkbox('Select f5'))
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: 'Find units by module, name or path' })[0], { target: { value: 'f1' } })
+
+    await waitFor(() => { expect(within(bar()).getByText('1 unit selected')).toBeInTheDocument() })
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: 'Find units by module, name or path' })[0], { target: { value: '' } })
+    await waitFor(() => { expect(within(bar()).getByText('2 units selected')).toBeInTheDocument() })
+
+    server.revision = { ...revision, id: 7, number: 2 }
+    server.units = server.units.map((unit) => ({ ...unit, id: unit.id + 100, revision_id: 7 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }))
+
+    expect(await screen.findByText('A new revision arrived, so the selection was cleared.')).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar', { name: 'Selected units' })).not.toBeInTheDocument()
+    expect(checkbox('Select f1')).not.toBeChecked()
+  })
+
+  it('still approves a whole file from its header', async () => {
+    const server = serveSelection()
+    renderPage()
+
+    const header = (await screen.findByRole('heading', { name: 'a.py' })).closest('.file-header')
+    fireEvent.click(within(header as HTMLElement).getByRole('button', { name: 'Approve file' }))
+
+    await waitFor(() => { expect(server.calls).toEqual([{ url: '/api/reviews/3/approvals', body: { path: 'a.py' } }]) })
+  })
+})

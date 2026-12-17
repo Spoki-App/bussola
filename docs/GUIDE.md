@@ -164,7 +164,15 @@ A unit's own name does not count towards its content, so renaming a function wit
 
 To approve part of a module or file, click a changed line in its diff (click it again to clear the selection), shift-click another to select the lines between them, or drag over the line numbers to select the lines covered (the page scrolls at the top and bottom edges), and press "Approve selection". An approved line needs review again if it or the line next to it changes.
 
-Keyboard: `j` / `k` next and previous unit, `n` next unit to review, `a` approve or revoke (or approve the selected lines), `c` comment, `r` check for new commits, `t` show or hide the conversation panel (or close its wide window). Cmd/Ctrl+click a name to go to its definition or usages.
+To act on many units at once, tick the checkbox at the left of a unit's header, of a file's header or of a file or folder in the **Files** bar. A file or folder selects all its units that the view shows; its checkbox is filled when all of them are selected and shows a dash when only some are, and a click then selects the rest. Shift-click a unit's checkbox to select or clear every unit between it and the last one you clicked. While units are selected, a bar at the bottom of the column says how many and offers:
+
+- **Approve (n)** approves the selected units that still need review, in one step: new, changed and partly approved units, and removed units (which confirms their removal). Units already approved, or approved under another name, are left as they are; **Approve under this name** stays on the unit itself.
+- **Revoke (n)** revokes your approvals of the selected units that are approved or partly approved, approved lines included, without opening their diffs. Approvals of other reviewers are never touched, and an approval of an earlier version of a unit that changed since is kept, so its diff still starts from it.
+- **Clear selection** (or `Esc`).
+
+The bar then says what was done. The selection only ever acts on the units the view shows: units hidden by the filter or the search box stay out of it. When a new revision is recorded, the selection is cleared, since its units may have changed, and the bar says so. **Approve file** in a file's header and the approve and revoke buttons of a unit work as before.
+
+Keyboard: `j` / `k` next and previous unit, `n` next unit to review, `a` approve or revoke (or approve the selected lines; while units are selected, approve those units), `x` select or clear the focused unit, `Esc` clear the selection, `c` comment, `r` check for new commits, `t` show or hide the conversation panel (or close its wide window). Cmd/Ctrl+click a name to go to its definition or usages.
 
 ## Several reviews in tabs
 
