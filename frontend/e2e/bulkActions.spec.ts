@@ -111,3 +111,43 @@ test('x selects the focused unit, a approves the selection and Esc clears it', a
   await expect(page.getByRole('status')).toHaveText(/Approved 1 unit\./)
   await expect(page.getByRole('progressbar', { name: 'Review progress' })).toHaveAttribute('aria-valuenow', '25')
 })
+
+test('a checkbox shows while the mouse is on its unit or row, when ticked and when focused', async ({ page }) => {
+  await openReview(page, 'bulk-hover')
+  const files = page.getByRole('complementary', { name: 'Files' })
+  const folder = files.getByRole('checkbox', { name: 'Select folder pkg' })
+  const treeFile = files.getByRole('checkbox', { name: 'Select file pkg/a.py' })
+  const fileHeader = page.getByRole('checkbox', { name: 'Select the units of pkg/a.py' })
+  const unit = page.locator('article.unit-card').first()
+  const unitBox = unit.getByRole('checkbox')
+  const all = [folder, treeFile, fileHeader, unitBox]
+  const expectShown = async (...shown: typeof all) => {
+    for (const box of all) {
+      await expect(box).toHaveCSS('opacity', shown.includes(box) ? '1' : '0')
+    }
+  }
+  const leave = () => page.mouse.move(0, 0)
+
+  await leave()
+  await expectShown()
+  await files.getByRole('button', { name: 'pkg', exact: true }).hover()
+  await expectShown(folder)
+  await files.getByRole('button', { name: /^a\.py/ }).hover()
+  await expectShown(treeFile)
+  await page.getByRole('heading', { name: 'pkg/a.py' }).hover()
+  await expectShown(fileHeader)
+  await unit.locator('.unit-body').hover()
+  await expectShown(unitBox)
+
+  await unitBox.check()
+  await leave()
+  await expectShown(...all)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Settings', exact: true }).focus()
+  await expectShown()
+
+  await files.getByRole('button', { name: 'pkg', exact: true }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(folder).toBeFocused()
+  await expectShown(folder)
+})
