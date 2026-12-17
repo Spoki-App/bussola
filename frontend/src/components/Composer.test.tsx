@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
+import { autoSyncHeld } from '../review/autoSyncHold'
 import { Composer } from './Composer'
 import { Markdown } from './Markdown'
 
@@ -462,5 +463,33 @@ describe('Composer formatting', () => {
     fireEvent.keyDown(textbox, { key: 'Enter', ctrlKey: true })
 
     expect(onSubmit).toHaveBeenCalledWith('done', expect.any(Function))
+  })
+})
+
+describe('Composer and auto-sync', () => {
+  it('holds auto-sync while a comment is being written and lets it go once it is empty or closed', () => {
+    const { textbox } = renderPlain()
+    expect(autoSyncHeld()).toBe(false)
+
+    fireEvent.change(textbox, { target: { value: '   ' } })
+    expect(autoSyncHeld()).toBe(false)
+
+    fireEvent.change(textbox, { target: { value: 'Not sent yet' } })
+    expect(autoSyncHeld()).toBe(true)
+
+    fireEvent.change(textbox, { target: { value: '' } })
+    expect(autoSyncHeld()).toBe(false)
+  })
+
+  it('holds auto-sync while a comment is being edited', () => {
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Composer reviewId={3} submitLabel="Save" initial="Already written" onSubmit={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(autoSyncHeld()).toBe(true)
+
+    unmount()
+    expect(autoSyncHeld()).toBe(false)
   })
 })

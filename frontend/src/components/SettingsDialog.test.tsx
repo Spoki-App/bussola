@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 
+import { autoSyncHeld } from '../review/autoSyncHold'
+import { setAutoSync } from '../settings/autoSync'
 import { setDiffWrap } from '../settings/diffWrap'
 import { SettingsButton } from './SettingsDialog'
 
@@ -43,17 +45,24 @@ describe('SettingsButton', () => {
     Element.prototype.scrollIntoView = () => undefined
   })
 
+  afterEach(() => {
+    setAutoSync(true)
+    window.localStorage.clear()
+  })
+
   it('lists the categories on the left, focuses the search and shows the first category', () => {
     openSettings()
 
     expect(categoryButtons().map((button) => button.textContent)).toEqual(['Pull requests', 'Repositories', 'Appearance', 'Diff', 'AI'])
     expect(screen.getByRole('button', { name: 'Pull requests' })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('searchbox', { name: 'Search settings' })).toHaveFocus()
-    expect(shownSettings()).toEqual(['Open pull request'])
+    expect(shownSettings()).toEqual(['Open pull request', 'Auto-sync'])
     expect(screen.getByLabelText('GitHub link')).toBeInTheDocument()
 
+    expect(autoSyncHeld()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+    expect(autoSyncHeld()).toBe(false)
   })
 
   it('shows the settings of the selected category', () => {
@@ -123,7 +132,7 @@ describe('SettingsButton', () => {
     expect(screen.getByText('No settings match "nothing like this".')).toBeInTheDocument()
 
     search('')
-    expect(shownSettings()).toEqual(['Open pull request'])
+    expect(shownSettings()).toEqual(['Open pull request', 'Auto-sync'])
   })
 
   it('keeps the stored value of a setting and saves changes to it', () => {
@@ -136,5 +145,23 @@ describe('SettingsButton', () => {
     fireEvent.click(wrap)
     expect(wrap).toBeChecked()
     expect(window.localStorage.getItem('bussola.diffWrap')).toBe('true')
+  })
+
+  it('turns auto-sync of pull requests off and on from the Pull requests category, on by default', () => {
+    openSettings()
+
+    const autoSync = screen.getByRole('checkbox', { name: 'Auto-sync open pull requests' })
+    expect(autoSync).toBeChecked()
+
+    fireEvent.click(autoSync)
+    expect(autoSync).not.toBeChecked()
+    expect(window.localStorage.getItem('bussola.autoSync')).toBe('false')
+
+    search('marking files as viewed')
+    expect(shownSettings()).toEqual(['Auto-sync'])
+    expect(categoryButtons().map((button) => button.textContent)).toEqual(['Pull requests'])
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-sync open pull requests' }))
+    expect(window.localStorage.getItem('bussola.autoSync')).toBe('true')
   })
 })

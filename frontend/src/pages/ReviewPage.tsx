@@ -3,7 +3,7 @@ import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useR
 
 import { describeError } from '../api/client'
 import { useDescriptions } from '../api/descriptions'
-import { useReceive, useSync } from '../api/forge'
+import { useGitHubSync, useReceive, useSync } from '../api/forge'
 import { unitsQuery, useApprove, useFinishReview, useReview, useUnits } from '../api/hooks'
 import { useLineLength } from '../api/lineLength'
 import type { DiffRow, MergeResult, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDescription, UnitDiff, UnitFilter } from '../api/types'
@@ -29,6 +29,7 @@ import { UnitCard, type CommentTarget, type UnitActions } from '../components/Un
 import { UnitTree } from '../components/UnitTree'
 import { UnitWidthButton } from '../components/UnitWidthPanel'
 import { useAiReview } from '../hooks/useAiReview'
+import { useAutoReceive } from '../hooks/useAutoReceive'
 import { useCodeNavigation, type CodeTarget } from '../hooks/useCodeNavigation'
 import { useCommentChecks, type CommentChecksState } from '../hooks/useCommentChecks'
 import { useExpandablePanel } from '../hooks/useExpandablePanel'
@@ -53,7 +54,7 @@ import {
 import { ReviewLinkContext, reviewLinkMaker } from '../review/reviewLink'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { SUBMIT_STEPS, submittedMessage, type SubmitStep } from '../review/submitReview'
-import { receivedMessage } from '../review/sync'
+import { autoReceivedMessage, receivedMessage } from '../review/sync'
 import { buildUnitTree, unitsInOrder } from '../review/unitTree'
 import { filterGroups, matchesUnitQuery } from '../review/unitSearch'
 import { readStored, writeStored } from '../settings/storage'
@@ -126,9 +127,20 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
   const finish = useFinishReview(review.id)
   const revision = review.latest_revision
   const [submitted, setSubmitted] = useState<{ result: ReviewSubmitResult; step: SubmitStep } | null>(null)
+  const conversation = useGitHubSync(review.id, isPullRequest ? revision?.head_sha : undefined).data
+  const autoReceive = useAutoReceive({
+    review,
+    conversation,
+    manualBusy: sync.isPending || receive.isPending,
+    onReceived: (result) => {
+      setSynced(null)
+      setSubmitted(null)
+      setMessage(autoReceivedMessage(result, review.unsent_comments))
+    },
+  })
 
   const runSync = () => {
-    if (receive.isPending) {
+    if (receive.isPending || autoReceive.pending) {
       return
     }
     setMessage(null)
@@ -137,6 +149,9 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
     sync.mutate(undefined, { onSuccess: setSynced })
   }
   const runReceive = () => {
+    if (autoReceive.pending) {
+      return
+    }
     setSynced(null)
     setSubmitted(null)
     sync.reset()
@@ -165,7 +180,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
     )
   }
   useKeyboardShortcuts(shortcutsOff ? {} : { r: runSync })
-  const busy = sync.isPending || receive.isPending
+  const busy = sync.isPending || receive.isPending || autoReceive.pending
   const needsLink = synced !== null && !isPullRequest && synced.unsent_comments > 0
 
   return (
@@ -187,7 +202,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
             {makeLink && <CopyLinkButton link={makeLink()} label="Copy a bussola:// link to this review" text="Copy bussola link" className="link" />}
           </p>
         )}
-        {isPullRequest && <GitHubSyncStatus reviewId={review.id} headSha={revision?.head_sha} unsentComments={review.unsent_comments} busy={busy} onReceive={runReceive} />}
+        {isPullRequest && <GitHubSyncStatus reviewId={review.id} headSha={revision?.head_sha} unsentComments={review.unsent_comments} busy={busy} onReceive={runReceive} auto={autoReceive.status} />}
         {revision && (
           <p className="meta">
             <span>{`Revision ${String(revision.number)}`}</span>
