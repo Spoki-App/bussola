@@ -6,6 +6,9 @@ export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false
   }
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+    return false
+  }
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
