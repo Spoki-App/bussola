@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { newCallId, useAiStatus, useCancelAiCall } from '../api/ai'
 import { useAiChat, useClearAiChat, usePendingAiChat, useSendAiChat } from '../api/aiChat'
 import { describeError } from '../api/client'
-import type { AiChatMessage } from '../api/types'
+import type { AiChatChange, AiChatMessage } from '../api/types'
 import type { CodeTarget } from '../hooks/useCodeNavigation'
 import type { LineLink } from '../markdown/lineLinks'
 import { snippetPlace, type ChatSnippetDraft } from '../review/askAi'
@@ -29,7 +29,7 @@ interface QuotedCode {
 }
 
 const EMPTY_HINT =
-  'Ask anything about this pull request. The AI sees its description and changed units, and can look up definitions, usages and files like during the AI review. To ask about specific code, click or drag over line numbers and choose Ask AI.'
+  'Ask anything about this pull request. The AI sees its description and changed units, and can look up definitions, usages and files like during the AI review. It can also add, edit, resolve and reopen comments when you ask. To ask about specific code, click or drag over line numbers and choose Ask AI.'
 
 function snippetKey(snippet: ChatSnippetDraft): string {
   const { unit_id, side, line_offset, line_count } = snippet.range
@@ -218,6 +218,7 @@ function Answer({ message, onLineLink, onOpenThread }: AnswerProps) {
           <Findings findings={message.comments} onOpenThread={onOpenThread} />
         </section>
       )}
+      {message.changes.length > 0 && <Changes changes={message.changes} onOpenThread={onOpenThread} />}
       <div className="ai-chat-meta muted">
         {author}
         {message.lookups.length > 0 && (
@@ -228,5 +229,37 @@ function Answer({ message, onLineLink, onOpenThread }: AnswerProps) {
         )}
       </div>
     </>
+  )
+}
+
+const CHANGES = {
+  resolved: { done: 'Resolved', failed: 'Not resolved' },
+  reopened: { done: 'Reopened', failed: 'Not reopened' },
+  edited: { done: 'Edited', failed: 'Not edited' },
+}
+
+function Changes({ changes, onOpenThread }: { changes: AiChatChange[]; onOpenThread: (threadId: string) => void }) {
+  const failed = changes.filter((change) => change.error !== null).length
+  return (
+    <section className="ai-chat-comments" aria-label="Comments changed">
+      <h3>
+        {plural(changes.length - failed, 'comment')} changed{failed > 0 && `, ${String(failed)} not changed`}
+      </h3>
+      <ul className="ai-chat-changes">
+        {changes.map(({ thread_id: threadId, place, change, error }, index) => (
+          <li key={index} className={error === null ? undefined : 'failed'}>
+            {error === null ? CHANGES[change].done : CHANGES[change].failed}:{' '}
+            {threadId === null ? (
+              place
+            ) : (
+              <button type="button" className="link" title="Show this thread in the review" onClick={() => { onOpenThread(threadId) }}>
+                {place}
+              </button>
+            )}
+            {error !== null && <p>{error}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

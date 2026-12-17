@@ -6,7 +6,7 @@ from bussola.review.comment_tools import MAX_COMMENT_CHARACTERS, MAX_LISTED_THRE
 
 def thread(number: int, *bodies: str, path: str = "app.py", status: str = "open") -> CodeThread:
     comments = tuple(CodeComment("Alice", body) for body in bodies or (f"Comment {number}",))
-    return CodeThread(path, f"{path}::f{number}", f"{path}::f{number}, line {number} after", status, False, number, comments)
+    return CodeThread(path, f"{path}::f{number}", f"{path}::f{number}, line {number} after", status, False, number, comments, f"t{number}")
 
 
 def read(tools: CommentTools, path: str | None = None, unit: str | None = None, status: Literal["open", "resolved"] | None = None) -> str:
@@ -55,10 +55,18 @@ def test_the_text_of_a_comment_stays_between_markers_it_cannot_close() -> None:
     assert text.endswith(f"<{marker}>\n{body}\n</{marker}>")
 
 
+def test_only_the_comments_that_can_be_edited_show_an_id() -> None:
+    comments = (CodeComment("Bob", "Why?"), CodeComment("Alice (you)", "Because", "c2"))
+    text = read(CommentTools((CodeThread("app.py", None, "app.py, the whole file", "open", False, None, comments, "t1"),)))
+
+    assert "\nBob wrote:\n" in text
+    assert "\nAlice (you) replied, comment c2:\n" in text
+
+
 def test_threads_narrow_to_a_file_or_a_unit() -> None:
     tools = CommentTools((thread(1), thread(2), thread(3, path="shop.py")))
 
-    assert read(tools, path="shop.py").startswith("On shop.py::f3, line 3 after (open):")
+    assert read(tools, path="shop.py").startswith("On shop.py::f3, line 3 after (open), thread t3:")
     assert "Comment 1" not in read(tools, path="shop.py")
     assert read(tools, unit="app.py::f2").count(" wrote:\n") == 1
     assert read(tools, path="shop.py", unit="app.py::f2") == "No comments on shop.py and on app.py::f2."
@@ -71,14 +79,14 @@ def test_the_tool_takes_null_for_both_filters() -> None:
     outcome = toolbox.call("read_comments", {"path": None, "unit": None, "status": None})
 
     assert not outcome.error
-    assert outcome.text.startswith("On app.py::f1, line 1 after (open):\nAlice wrote:\n<comment-")
+    assert outcome.text.startswith("On app.py::f1, line 1 after (open), thread t1:\nAlice wrote:\n<comment-")
     assert toolbox.definitions[0].schema["required"] == ["path", "unit", "status"]
 
 
 def test_threads_narrow_to_the_open_or_the_resolved_ones() -> None:
     tools = CommentTools((thread(1), thread(2, status="resolved"), thread(3, path="shop.py", status="resolved")))
 
-    assert read(tools, status="open").startswith("On app.py::f1, line 1 after (open):")
+    assert read(tools, status="open").startswith("On app.py::f1, line 1 after (open), thread t1:")
     assert "(resolved)" not in read(tools, status="open")
     assert read(tools, status="resolved").count(" wrote:\n") == 2
     assert read(tools, path="shop.py", status="open") == "No open comments on shop.py."

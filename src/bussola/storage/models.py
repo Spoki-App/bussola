@@ -312,6 +312,7 @@ class AiChatMessage(Base):
     snippets: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default_factory=list)
     lookups: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default_factory=list)
     comments: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default_factory=list)
+    changes: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default_factory=list)
     provider_label: Mapped[str | None] = mapped_column(default=None)
     model: Mapped[str | None] = mapped_column(default=None)
     effort: Mapped[str | None] = mapped_column(default=None)

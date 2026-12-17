@@ -27,7 +27,7 @@ export function useSendAiChat(reviewId: number) {
     mutationFn: (request: AiChatRequest) => postJson<AiChatMessage[]>(chatPath(reviewId), request),
     onSuccess: async (added) => {
       client.setQueryData<AiChatMessage[]>(chatKey(reviewId), (current) => [...(current ?? []), ...added])
-      if (added.some((message) => message.comments.length > 0)) {
+      if (added.some((message) => message.comments.length > 0 || message.changes.length > 0)) {
         await Promise.all([threadsKey(reviewId), keys.units(reviewId), keys.review(reviewId)].map((queryKey) => client.invalidateQueries({ queryKey })))
       }
     },

@@ -1,13 +1,17 @@
 import dataclasses
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from bussola.ai.base import AiRequest
 from bussola.forge.base import Conversation
 from bussola.forge.github import GitHubAdapter
+from tests.ai.fakes import ANTHROPIC_CONFIG, FakeProvider, fake_factory
 from tests.apiclient import ApiClient, Json, comment_on
 from tests.forge.conftest import FIRST, SECOND, GitHubSandbox
+from tests.gitrepo import GitFixture
 
 STAMP = "2026-10-28T10:00:00Z"
 GITHUB_TIME = "%Y-%m-%dT%H:%M:%SZ"
@@ -293,6 +297,40 @@ def test_a_failed_resolution_on_github_keeps_the_thread_open(api: ApiClient, git
     api.call("PATCH", f"/threads/{thread_id}", 502, {"status": "resolved"})
 
     assert inline_thread(api, review)["status"] == "open"
+
+
+def test_the_ai_chat_resolves_threads_on_github_with_one_read_of_the_comments(
+    git_repo: GitFixture, data_dir: Path, tmp_path: Path, github: GitHubSandbox
+) -> None:
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(ANTHROPIC_CONFIG)
+    changes: list[Json] = []
+
+    def answered(_: AiRequest) -> Json:
+        return {"answer": "Done.", "thread_changes": changes}
+
+    api = ApiClient.create(git_repo, data_dir, config_file, fake_factory(FakeProvider(answered, answered)))
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?")), review_thread(1, note(502, "bob", "Why total?"))])
+    review = start_review(api)
+    ids = [thread["id"] for thread in threads(api, review) if thread["scope"] == "unit"]
+    message: Json = {"target": api.call("GET", "/ai")["target"], "message": "Resolve them", "snippets": []}
+    github.fake_gh.configure(fail_resolve=True)
+    changes += [{"thread": thread_id, "status": "resolved"} for thread_id in ids]
+
+    _, failed = api.call("POST", f"/reviews/{review}/ai-chat", body={**message, "call_id": "1" * 32})
+
+    assert all(change["error"] for change in failed["changes"])
+    assert {thread["status"] for thread in threads(api, review)} == {"open"}
+
+    github.fake_gh.configure(fail_resolve=False)
+    github.fake_gh.clear_log()
+    _, answer = api.call("POST", f"/reviews/{review}/ai-chat", body={**message, "call_id": "2" * 32})
+
+    assert [change["error"] for change in answer["changes"]] == [None, None]
+    queries = [arg for call in github.fake_gh.calls() for arg in call["args"] if arg.startswith("query=")]
+    assert sum("resolveReviewThread(input" in query for query in queries) == 2
+    assert sum("query Conversation(" in query for query in queries) == 1
 
 
 def test_the_first_read_of_a_small_pull_request_is_one_call(api: ApiClient, github: GitHubSandbox) -> None:

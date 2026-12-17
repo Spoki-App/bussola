@@ -6,7 +6,7 @@ from bussola.api.deps import ContextDep, ReviewerDep, StoreDep, repo_of, resolve
 from bussola.api.schemas import CommentIn, CommentOut, ReviewerOut, ThreadAnchorOut, ThreadDeletedOut, ThreadIn, ThreadOut, ThreadPatch
 from bussola.api.state import app_state
 from bussola.errors import InvalidRequestError, NotFoundError
-from bussola.forge.conversation import push_resolution
+from bussola.forge.conversation import ResolutionPush
 from bussola.review.anchoring import line_count
 from bussola.review.context import ReviewContext
 from bussola.review.modules import ModulePaths
@@ -79,7 +79,7 @@ def patch_thread(thread_id: str, body: ThreadPatch, context: ThreadContextDep, r
     if not is_resolvable(thread.scope):
         raise InvalidRequestError("Comments on the whole review are part of the conversation and cannot be resolved")
     if thread.status != body.status.value:
-        push_resolution(context, app_state(request).forge, thread, body.status == ThreadStatus.RESOLVED)
+        ResolutionPush(context, app_state(request).forge)(thread, body.status == ThreadStatus.RESOLVED)
     thread.status = body.status.value
     context.store.commit()
     return _single_view(context, thread.id, None)

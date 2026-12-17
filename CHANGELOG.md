@@ -4,8 +4,13 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **AI chat** resolves and reopens comments and rewrites your own when you ask, such as "resolve the comments that are fixed in the code". It checks them against the code, changes the threads on GitHub too when they are there, and lists under the answer what it changed and what it could not, with the reason. An edit of a comment already on GitHub reaches it at the next **Sync**. It used to say it had no tool for it.
+
 ### Fixed
 
+- An AI answer no longer shows `\n` and `\"` as text on one long line. The model at times escapes the line breaks of its answer twice; bussola now restores them in the AI chat, the comments and summary of **AI review**, and descriptions.
 - A pull request link opens even when a registered repository can no longer be read, such as a folder that lost its `.git`. bussola stopped at that folder with an error from git; it now skips it and goes on with the other repositories.
 
 ## [0.8.0] - 2026-12-17
