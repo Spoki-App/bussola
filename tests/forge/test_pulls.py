@@ -206,7 +206,7 @@ def test_a_pull_request_link_to_a_review_opens_it_even_when_github_cannot_be_rea
     register(api)
     review = open_link(api, "https://github.com/acme/widgets/pull/7")
 
-    def offline(_adapter: GitHubAdapter, _repository: str, _number: int) -> Conversation:
+    def offline(_adapter: GitHubAdapter, _repository: str, _number: int, _cursor: str | None = None) -> Conversation:
         raise ForgeError("Could not reach GitHub")
 
     monkeypatch.setattr(GitHubAdapter, "pull_request_conversation", offline)
