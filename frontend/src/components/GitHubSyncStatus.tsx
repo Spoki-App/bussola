@@ -1,6 +1,7 @@
 import { describeError } from '../api/client'
 import { GITHUB_SYNC_INTERVAL_MS, useGitHubSync } from '../api/forge'
 import type { AutoReceiveStatus } from '../hooks/useAutoReceive'
+import { formatTime } from '../review/dates'
 import { plural } from '../review/text'
 
 const SYNC_TITLE = `Auto-sync is on: comments, replies, edits and resolved threads are synced with GitHub every ${String(GITHUB_SYNC_INTERVAL_MS / 60000)} minutes while this page is open, and when you come back to it. New commits are brought in as a new revision without sending your comments or marking files as viewed. Turn it off with the Auto-sync switch next to Sync.`
@@ -54,7 +55,7 @@ function NewCommitsNotice({ unsentComments, busy, onReceive, auto }: Omit<Props,
 
 export function GitHubSyncStatus({ reviewId, headSha, unsentComments, busy, onReceive, auto }: Props) {
   const sync = useGitHubSync(reviewId, headSha)
-  const syncedAt = sync.dataUpdatedAt ? new Date(sync.dataUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  const syncedAt = sync.dataUpdatedAt ? formatTime(sync.dataUpdatedAt) : null
   const off = auto.phase === 'off'
   const newCommits = sync.data?.new_commits === true
 

@@ -63,6 +63,7 @@ import { unitColumns, useUnitWidth } from '../settings/unitWidth'
 import { mayModifyLines } from '../settings/diffLayout'
 import { useViewType } from '../hooks/useDiffLayout'
 import { FILTER_LABELS, STATE_LABELS, STATE_ORDER, clampIndex, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, shortSha } from '../review/logic'
+import { formatDateTime } from '../review/dates'
 import { plural } from '../review/text'
 import { Segmented } from '../components/Segmented'
 import { SelectionCheckbox } from '../components/SelectionCheckbox'
@@ -208,8 +209,8 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
           <p className="meta">
             <span>{`Revision ${String(revision.number)}`}</span>
             <code>{shortSha(revision.head_sha)}</code>
-            <span>{`checked ${new Date(revision.created_at).toLocaleString()}`}</span>
-            <span>{review.last_session_at ? `marked as reviewed ${new Date(review.last_session_at).toLocaleString()}` : 'not marked as reviewed yet'}</span>
+            <span>{`checked ${formatDateTime(revision.created_at)}`}</span>
+            <span>{review.last_session_at ? `marked as reviewed ${formatDateTime(review.last_session_at)}` : 'not marked as reviewed yet'}</span>
           </p>
         )}
       </div>

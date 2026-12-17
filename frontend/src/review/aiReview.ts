@@ -1,4 +1,5 @@
 import type { AiReviewLookup, AiReviewResult, AiReviewRun, AiReviewRunStatus, AiReviewStatus } from '../api/types'
+import { formatDateTime } from './dates'
 import { aiSource, plural } from './text'
 
 export function aiReviewProgress(status: AiReviewStatus | null): string {
@@ -41,14 +42,14 @@ const RUN_STATUS_LABELS: Record<AiReviewRunStatus, string> = {
 }
 
 export function runLabel(run: AiReviewRun): string {
-  return `${new Date(run.started_at).toLocaleString()}, ${RUN_STATUS_LABELS[run.status].toLowerCase()}`
+  return `${formatDateTime(run.started_at)}, ${RUN_STATUS_LABELS[run.status].toLowerCase()}`
 }
 
 export function runHeadline(run: AiReviewRun): string {
   const provider = aiSource(run.provider_label, run.model, run.effort)
   const kind = run.again ? 'Review again' : 'AI review'
   const counts = `${plural(run.reviewed, 'unit')} reviewed, ${plural(run.findings, 'finding')}${run.failed > 0 ? `, ${plural(run.failed, 'unit')} not reviewed` : ''}.`
-  return `${RUN_STATUS_LABELS[run.status]}: ${kind} with ${provider}, started ${new Date(run.started_at).toLocaleString()}. ${counts}`
+  return `${RUN_STATUS_LABELS[run.status]}: ${kind} with ${provider}, started ${formatDateTime(run.started_at)}. ${counts}`
 }
 
 export function lookupCall(lookup: AiReviewLookup): string {
