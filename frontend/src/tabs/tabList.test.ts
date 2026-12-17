@@ -126,6 +126,7 @@ const STATUS: TabStatus = {
   toSend: 1,
   newCommits: false,
   pullRequest: true,
+  pullState: 'open',
 }
 
 describe('tab status', () => {
@@ -143,5 +144,37 @@ describe('tab status', () => {
     expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: STATUS }] }).tabs).toEqual([{ reviewId: 2, label: 'x', status: STATUS }])
     expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: { ...STATUS, toSend: -1 } }] }).tabs).toEqual([{ reviewId: 2, label: 'x' }])
     expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: { ...STATUS, counts: { new: 1 } } }] }).tabs).toEqual([{ reviewId: 2, label: 'x' }])
+  })
+
+  it('tells a merged or closed pull request apart, and changes the tab when it is merged or closed', () => {
+    const known = withStatus(opened(1), 1, STATUS)
+    const merged = withStatus(known, 1, { ...STATUS, pullState: 'merged' })
+
+    expect(merged).not.toBe(known)
+    expect(merged.tabs[0].status?.pullState).toBe('merged')
+    expect(withStatus(merged, 1, { ...STATUS, pullState: 'merged' })).toBe(merged)
+    expect(withStatus(merged, 1, { ...STATUS, pullState: 'closed' }).tabs[0].status?.pullState).toBe('closed')
+  })
+
+  it('reads the state of the pull request back from storage', () => {
+    const stored = (status: object) => parseTabList({ tabs: [{ reviewId: 2, label: 'x', status }] }).tabs[0].status
+
+    expect(stored({ ...STATUS, pullState: 'merged' })?.pullState).toBe('merged')
+    expect(stored({ ...STATUS, pullState: 'closed' })?.pullState).toBe('closed')
+  })
+
+  it('reads a status stored before the state of the pull request was kept as an open one', () => {
+    const older = Object.fromEntries(Object.entries(STATUS).filter(([key]) => key !== 'pullState'))
+
+    expect(parseTabList({ tabs: [{ reviewId: 2, label: 'x', status: older }] }).tabs).toEqual([{ reviewId: 2, label: 'x', status: STATUS }])
+  })
+
+  it('reads an unknown state, or one stored without a pull request, as open', () => {
+    const stored = (status: object) => parseTabList({ tabs: [{ reviewId: 2, label: 'x', status }] }).tabs[0].status?.pullState
+
+    expect(stored({ ...STATUS, pullState: 'MERGED' })).toBe('open')
+    expect(stored({ ...STATUS, pullState: 'all' })).toBe('open')
+    expect(stored({ ...STATUS, pullState: 7 })).toBe('open')
+    expect(stored({ ...STATUS, pullRequest: false, pullState: 'merged' })).toBe('open')
   })
 })

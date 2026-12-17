@@ -32,11 +32,44 @@ function syncNote(status: TabStatus): string | null {
   return reasons.length > 0 ? `Needs a sync: ${reasons.join(', ')}` : null
 }
 
+const PULL_STATE_NOTES = { merged: 'Pull request merged', closed: 'Pull request closed' } as const
+
+type FinishedState = keyof typeof PULL_STATE_NOTES
+
+function finishedState(status: TabStatus | undefined): FinishedState | null {
+  return status && status.pullState !== 'open' ? status.pullState : null
+}
+
+function PullStateMark({ state }: { state: FinishedState }) {
+  const note = PULL_STATE_NOTES[state]
+  return (
+    <span className={`review-tab-mark pull-${state}`} role="img" aria-label={note} title={note}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="4.5" cy="3.5" r="1.6" />
+        <circle cx="4.5" cy="12.5" r="1.6" />
+        {state === 'merged' ? (
+          <>
+            <circle cx="11.5" cy="9" r="1.6" />
+            <path d="M4.5 5.1v5.8M4.5 5.1c0 2.4 1.9 3.9 5.4 3.9" />
+          </>
+        ) : (
+          <>
+            <circle cx="11.5" cy="12.5" r="1.6" />
+            <path d="M4.5 5.1v5.8M11.5 7.5v3.4M9.8 2.3l3.4 3.4M13.2 2.3l-3.4 3.4" />
+          </>
+        )}
+      </svg>
+    </span>
+  )
+}
+
 function TabMarks({ status }: { status: TabStatus }) {
   const threads = status.openThreads > 0 ? plural(status.openThreads, 'open thread') : null
   const sync = syncNote(status)
+  const finished = finishedState(status)
   return (
     <>
+      {finished && <PullStateMark state={finished} />}
       {threads && (
         <span className="review-tab-mark threads" role="img" aria-label={threads} title={threads}>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -164,10 +197,11 @@ export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, groups, 
   const reviewTab = ({ tab, group }: TabItem, position: number) => {
     const active = tab.reviewId === activeId
     const label = tabLabel(tab)
+    const finished = finishedState(tab.status)
     return (
       <li
         key={tab.reviewId}
-        className={classes('review-tab', active ? 'active' : '', group ? `grouped group-${group.color}` : '', dropClass(slot, position))}
+        className={classes('review-tab', active ? 'active' : '', group ? `grouped group-${group.color}` : '', finished ? 'pull-finished' : '', dropClass(slot, position))}
         onContextMenu={(event) => {
           event.preventDefault()
           setMenu({ reviewId: tab.reviewId, point: { x: event.clientX, y: event.clientY } })
@@ -176,7 +210,7 @@ export function ReviewTabs({ list, activeId, onClose, onReopen, onDrop, groups, 
         <a
           href={reviewPath(tab.reviewId)}
           aria-current={active ? 'page' : undefined}
-          title={label}
+          title={finished ? `${label}\n${PULL_STATE_NOTES[finished]}` : label}
           onDragStart={(event) => { startTabDrag(event.dataTransfer, tab) }}
           onDragEnd={endDrag}
           onClick={(event) => {

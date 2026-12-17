@@ -52,7 +52,7 @@ import {
   type PendingLink,
 } from '../review/linkFocus'
 import { ReviewLinkContext, reviewLinkMaker } from '../review/reviewLink'
-import { reviewDocumentTitle } from '../review/reviewName'
+import { reviewPageTitle } from '../review/reviewName'
 import { SUBMIT_STEPS, submittedMessage, type SubmitStep } from '../review/submitReview'
 import { autoReceivedMessage, receivedMessage } from '../review/sync'
 import { buildUnitTree, unitsInOrder } from '../review/unitTree'
@@ -185,7 +185,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
 
   return (
     <header className="review-header">
-      <title>{reviewDocumentTitle(review)}</title>
+      <title>{reviewPageTitle(review)}</title>
       <div className="review-title">
         <Link to="/" className="crumb">
           {review.repo_name}

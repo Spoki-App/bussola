@@ -25,6 +25,7 @@
   --warning-bg: var(--amber-bg);
   --danger: #c9353b;
   --danger-bg: #fdeaea;
+  --merged: light-dark(#8250df, #a371f7);
   --info-bg: #e9eefc;
   --focus: #2952cc;
   --track: #e3e7ee;
@@ -142,6 +143,11 @@
 .state-removed {
   --state: var(--danger);
   --state-bg: var(--danger-bg);
+}
+
+.state-merged {
+  --state: var(--merged);
+  --state-bg: color-mix(in srgb, var(--merged) 8%, var(--bg));
 }
 
 .state-new {
@@ -801,6 +807,23 @@ li + .review-tab-group {
 
 .review-tab-mark.sync {
   color: var(--accent);
+}
+
+.review-tab-mark.pull-merged {
+  color: var(--merged);
+}
+
+.review-tab-mark.pull-closed {
+  color: var(--danger);
+}
+
+.review-tab-mark.pull-merged svg,
+.review-tab-mark.pull-closed svg {
+  stroke-width: 1.6;
+}
+
+.review-tab.pull-finished .course.line {
+  opacity: 0.45;
 }
 
 .review-tab-close .action-icon {

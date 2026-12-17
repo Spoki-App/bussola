@@ -13,7 +13,7 @@ export function ReviewTitle({ review }: { review: Review }) {
   return (
     <>
       <span className="pr-number">{`#${String(pull.number)}`}</span> {pullRequestTitle(pull)} <span className="muted">into</span> <code>{review.base_ref}</code>
-      {pull.state && pull.state !== 'OPEN' && <span className="badge state-removed pr-state">{pull.state.toLowerCase()}</span>}
+      {pull.state && pull.state !== 'OPEN' && <span className={`badge ${pull.state === 'MERGED' ? 'state-merged' : 'state-removed'} pr-state`}>{pull.state.toLowerCase()}</span>}
     </>
   )
 }
