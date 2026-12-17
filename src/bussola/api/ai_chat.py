@@ -7,9 +7,10 @@ from bussola.api.ai_review import line_links, link_targets
 from bussola.api.compare import code_range
 from bussola.api.deps import ContextDep, repo_of, resolve_revision
 from bussola.api.descriptions import ai_provider, ai_runner
-from bussola.api.schemas import AiChatIn, AiChatMessageOut, AiChatSnippetOut, AiReviewFindingOut, AiReviewLinkOut, AiReviewLookupOut
+from bussola.api.schemas import AiChatChangeOut, AiChatIn, AiChatMessageOut, AiChatSnippetOut, AiReviewFindingOut, AiReviewLinkOut, AiReviewLookupOut
 from bussola.api.state import app_state
 from bussola.config import load_repo_config
+from bussola.forge.chat_changes import apply_chat_changes
 from bussola.review.ai_chat import ASSISTANT, USER, ChatQuestion, add_chat_comments, answer_chat, chat_snippet
 from bussola.review.context import ReviewContext
 from bussola.review.repos import open_repo
@@ -38,6 +39,7 @@ def send_chat(context: ContextDep, body: AiChatIn, request: Request) -> list[AiC
     with state.ai_calls.start(body.call_id) as cancellation:
         tools = ReviewTools(git_repo, revision, snapshots, state.navigator, ignore, cancellation)
         reply = answer_chat(context, ai_runner(state, provider), tools, ChatQuestion(body.message, snippets, history))
+    changes = apply_chat_changes(context, state.forge, reply)
     review_id = context.review.id
     question = context.store.ai_chat.add(AiChatMessage(review_id, USER, body.message, [asdict(snippet) for snippet in snippets]))
     comments = add_chat_comments(context, revision, snapshots, reply.comments)
@@ -47,6 +49,7 @@ def send_chat(context: ContextDep, body: AiChatIn, request: Request) -> list[AiC
         reply.answer,
         lookups=reply.lookups,
         comments=comments,
+        changes=changes,
         provider_label=provider.label,
         model=provider.model,
         effort=provider.effort,
@@ -83,6 +86,7 @@ def _message_out(message: AiChatMessage, links: list[AiReviewLinkOut]) -> AiChat
         snippets=[AiChatSnippetOut.model_validate(snippet) for snippet in message.snippets],
         lookups=[AiReviewLookupOut.model_validate(lookup) for lookup in message.lookups],
         comments=[AiReviewFindingOut.model_validate(comment) for comment in message.comments],
+        changes=[AiChatChangeOut.model_validate(change) for change in message.changes],
         links=links,
         provider_label=message.provider_label,
         model=message.model,

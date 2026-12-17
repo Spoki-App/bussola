@@ -767,6 +767,7 @@ describe('ReviewPage code navigation', () => {
     snippets: [],
     lookups: [],
     comments: [],
+    changes: [],
     links: [{ path: 'app.py', side: 'head', line: 2, unit_id: unitId }],
     provider_label: null,
     model: null,

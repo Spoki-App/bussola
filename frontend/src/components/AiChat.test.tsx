@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { threadsKey } from '../api/threads'
 import type { AiChatMessage, AiStatus } from '../api/types'
 import type { CodeTarget } from '../hooks/useCodeNavigation'
 import type { ChatSnippetDraft } from '../review/askAi'
@@ -34,6 +35,7 @@ const QUESTION: AiChatMessage = {
   snippets: [{ unit: 'app.py::total', path: 'app.py', side: 'after', first_line: 2, last_line: 3, code: '2:     return sum(items) * 1.2' }],
   lookups: [],
   comments: [],
+  changes: [],
   links: [],
   provider_label: null,
   model: null,
@@ -48,6 +50,7 @@ const ANSWER: AiChatMessage = {
   snippets: [],
   lookups: [{ tool: 'read_file', arguments: { path: 'app.py', side: 'before', start_line: 2, end_line: 2 }, result: '2:     return sum(items)', error: false }],
   comments: [],
+  changes: [],
   links: [{ path: 'app.py', side: 'head', line: 2, unit_id: 7 }],
   provider_label: 'Anthropic API',
   model: 'claude-opus-5-5',
@@ -152,6 +155,29 @@ describe('AI chat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'app.py::total, line 2 after' }))
 
     expect(window.location.pathname).toBe('/reviews/1')
+    expect(new URLSearchParams(window.location.search).get('thread')).toBe('t1')
+  })
+
+  it('lists the comments an answer changed, with those that failed, and reads the threads again', async () => {
+    const changes: AiChatMessage['changes'] = [
+      { thread_id: 't1', place: 'app.py::total, line 2 after', change: 'resolved', error: null },
+      { thread_id: 't2', place: 'app.py::name, line 5 after', change: 'reopened', error: 'GitHub did not answer' },
+      { thread_id: null, place: 'Unknown comment', change: 'edited', error: 'The AI can only edit your own comments that it read in full' },
+    ]
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderChat({ answer: () => Promise.resolve(Response.json([QUESTION, { ...ANSWER, body: 'I resolved one.', changes }])) })
+    const input = await screen.findByRole('textbox', { name: 'Message to the AI' })
+    fireEvent.change(input, { target: { value: 'Resolve the comments that are addressed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    const region = await screen.findByRole('region', { name: 'Comments changed' })
+    expect(region).toHaveTextContent('1 comment changed, 2 not changed')
+    expect(region).toHaveTextContent('Resolved: app.py::total, line 2 after')
+    expect(region).toHaveTextContent('Not reopened: app.py::name, line 5 afterGitHub did not answer')
+    expect(region).toHaveTextContent('Not edited: Unknown comment')
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: threadsKey(1) })
+    fireEvent.click(screen.getByRole('button', { name: 'app.py::total, line 2 after' }))
+
     expect(new URLSearchParams(window.location.search).get('thread')).toBe('t1')
   })
 

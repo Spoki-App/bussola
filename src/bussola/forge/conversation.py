@@ -39,18 +39,29 @@ def import_conversation(context: ReviewContext, adapter: ForgeAdapter, link: For
     return importer.changes
 
 
-def push_resolution(context: ReviewContext, adapter: ForgeAdapter, thread: Thread, resolved: bool) -> None:
-    link = context.store.forge.link(context.review.id)
-    if link is None:
-        return
-    comment_ids = [comment.id for comment in context.store.threads.comments([thread.id])]
-    remote_ids = {record.remote_id for record in context.store.forge.published(comment_ids).values() if adapter.can_reply(record.remote_id)}
-    if not remote_ids:
-        return
-    conversation = adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor)
-    remote = next((item for item in conversation.threads if remote_ids.intersection(_thread_ids(item))), None)
-    if remote is not None and remote.remote_id and remote.resolved != resolved:
-        adapter.set_thread_resolved(remote.remote_id, resolved)
+class ResolutionPush:
+    def __init__(self, context: ReviewContext, adapter: ForgeAdapter) -> None:
+        self._context = context
+        self._adapter = adapter
+        self._link = context.store.forge.link(context.review.id)
+        self._remote: list[RemoteThread] | None = None
+
+    def __call__(self, thread: Thread, resolved: bool) -> None:
+        if self._link is None:
+            return
+        comment_ids = [comment.id for comment in self._context.store.threads.comments([thread.id])]
+        published = self._context.store.forge.published(comment_ids).values()
+        remote_ids = {record.remote_id for record in published if self._adapter.can_reply(record.remote_id)}
+        if not remote_ids:
+            return
+        remote = next((item for item in self._remote_threads(self._link) if remote_ids.intersection(_thread_ids(item))), None)
+        if remote is not None and remote.remote_id and remote.resolved != resolved:
+            self._adapter.set_thread_resolved(remote.remote_id, resolved)
+
+    def _remote_threads(self, link: ForgeLink) -> list[RemoteThread]:
+        if self._remote is None:
+            self._remote = self._adapter.pull_request_conversation(link.repository, link.pr_number, link.conversation_cursor).threads
+        return self._remote
 
 
 def find_unit_target(snapshots: list[UnitSnapshot], remote: RemoteThread) -> UnitTarget | None:

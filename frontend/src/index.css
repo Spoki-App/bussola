@@ -2825,6 +2825,17 @@ button.link:hover:not(:disabled) {
   font-size: 13px;
 }
 
+.ai-chat-changes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ai-chat-changes p {
+  margin: 0;
+  color: var(--danger);
+}
+
 .ai-chat-meta {
   width: 100%;
   font-size: 12px;
