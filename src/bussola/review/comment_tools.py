@@ -118,7 +118,8 @@ def _code_comment(context: ReviewContext, comment: Comment, author: str) -> Code
 def _code_thread(view: ThreadView, path: str, comments: tuple[CodeComment, ...]) -> CodeThread:
     thread = view.thread
     if thread.scope == ThreadScope.FILE:
-        return CodeThread(path, None, f"{path}, the whole file", thread.status, False, None, comments, thread.id)
+        place = f"{path}, on lines that changed since" if view.outdated else f"{path}, the whole file"
+        return CodeThread(path, None, place, thread.status, view.outdated, None, comments, thread.id)
     unit = label_of(thread.path, thread.kind, thread.qualified_name)
     side = "before" if thread.side == Side.BASE else "after"
     if view.file_line is None:

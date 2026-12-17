@@ -23,6 +23,7 @@ function thread(canDelete: boolean, resolvable: boolean): Thread {
     line_count: 1,
     context_before: [],
     context_after: [],
+    outdated: false,
     anchor: null,
     comments: [],
     can_delete: canDelete,

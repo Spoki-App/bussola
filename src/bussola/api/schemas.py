@@ -336,6 +336,7 @@ class ThreadOut(BaseModel):
     line_count: int
     context_before: list[str]
     context_after: list[str]
+    outdated: bool
     anchor: ThreadAnchorOut | None
     comments: list[CommentOut]
     can_delete: bool

@@ -38,14 +38,14 @@ export function ThreadView({ reviewId, thread, startCollapsed }: Props) {
   const failure = reply.error ?? setStatus.error ?? remove.error
 
   return (
-    <div id={threadElementId(thread.id)} ref={linkedRef} className={`thread${resolved ? ' resolved' : ''}${thread.anchor?.outdated ? ' outdated' : ''}`} data-testid="thread">
+    <div id={threadElementId(thread.id)} ref={linkedRef} className={`thread${resolved ? ' resolved' : ''}${thread.outdated ? ' outdated' : ''}`} data-testid="thread">
       <div className="thread-header">
         <button type="button" className="disclosure" aria-expanded={!collapsed} onClick={() => { setCollapsed(!collapsed) }}>
           {collapsed ? '▸' : '▾'}
         </button>
         <AuthorName author={thread.comments.at(0)?.author ?? thread.created_by} />
         {resolved && <span className="badge state-approved">Resolved</span>}
-        {thread.anchor?.outdated && <span className="badge state-changed">Outdated</span>}
+        {thread.outdated && <span className="badge state-changed">Outdated</span>}
         {thread.line_count > 1 && thread.anchor?.file_line != null && thread.anchor.end_file_line != null && (
           <span className="muted">{`lines ${String(thread.anchor.file_line)}-${String(thread.anchor.end_file_line)}`}</span>
         )}

@@ -126,6 +126,7 @@ def thread_out(context: ReviewContext, view: ThreadView, modules: ModulePaths, p
         line_count=line_count(thread),
         context_before=thread.context_before,
         context_after=thread.context_after,
+        outdated=view.outdated,
         anchor=None
         if anchor is None
         else ThreadAnchorOut(

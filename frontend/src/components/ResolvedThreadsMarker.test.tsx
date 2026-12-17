@@ -22,6 +22,7 @@ function resolved(id: string): Thread {
     line_count: 1,
     context_before: [],
     context_after: [],
+    outdated: false,
     anchor: { revision_id: 1, line_offset: 0, outdated: false, unit_id: 7, file_line: 12, end_file_line: 12 },
     comments: [],
     can_delete: false,

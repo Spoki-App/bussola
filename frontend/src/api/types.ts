@@ -207,6 +207,7 @@ export interface Thread {
   line_count: number
   context_before: string[]
   context_after: string[]
+  outdated: boolean
   anchor: ThreadAnchor | null
   comments: Comment[]
   can_delete: boolean

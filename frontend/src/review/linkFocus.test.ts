@@ -68,6 +68,7 @@ function thread(id: string, unitId: number | null, remoteUrl: string | null = nu
     line_count: 1,
     context_before: [],
     context_after: [],
+    outdated: scope === 'unit' && unitId === null,
     anchor: scope === 'unit' ? { revision_id: 1, line_offset: 0, outdated: unitId === null, unit_id: unitId, file_line: 4, end_file_line: 4 } : null,
     comments: [comment(remoteUrl)],
     can_delete: false,

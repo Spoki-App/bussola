@@ -61,7 +61,7 @@ function ElsewhereCode({ reviewId, thread }: { reviewId: number; thread: Thread 
     <>
       <CodePreview
         thread={thread}
-        showTitle={thread.anchor?.outdated ? 'The commented lines changed. Go to the unit they were in.' : undefined}
+        showTitle={thread.outdated ? 'The commented lines changed. Go to the unit they were in.' : undefined}
         onShow={inDiff ? () => { showThreadCode(reviewId, thread.id) } : undefined}
       />
       {!inDiff && <p className="muted code-preview-note">The code is no longer in the diff.</p>}
@@ -92,9 +92,9 @@ export function ThreadPanel({ reviewId, threads }: Props) {
   const shown = showResolved ? threads : threads.filter((thread) => !isResolved(thread))
   const code = kind === 'general' ? [] : shown
   const general = shown.filter((thread) => thread.scope === 'review')
-  const files = code.filter((thread) => thread.scope === 'file')
+  const files = code.filter((thread) => thread.scope === 'file' && !thread.outdated)
   const inline = code.filter(isInline)
-  const elsewhere = code.filter((thread) => thread.scope === 'unit' && !isInline(thread))
+  const elsewhere = code.filter((thread) => (thread.scope === 'file' && thread.outdated) || (thread.scope === 'unit' && !isInline(thread)))
   const resolvedCount = threads.filter(isResolved).length
   const open = threads.filter(isOpen).length
 
@@ -172,7 +172,7 @@ export function ThreadPanel({ reviewId, threads }: Props) {
           {elsewhere.map((thread) => (
             <div key={thread.id}>
               <Location thread={thread} />
-              <ElsewhereCode reviewId={reviewId} thread={thread} />
+              {thread.scope === 'unit' && <ElsewhereCode reviewId={reviewId} thread={thread} />}
               <ThreadView reviewId={reviewId} thread={thread} />
             </div>
           ))}
