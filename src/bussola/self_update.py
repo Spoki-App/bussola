@@ -1,6 +1,7 @@
 import contextlib
 import errno
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -25,6 +27,8 @@ from bussola.updates import CACHE_FILE, UpdateChecker, installed_version, is_new
 UV_RECEIPT = "uv-receipt.toml"
 PIPX_METADATA = "pipx_metadata.json"
 UV_COMMAND = f"uv tool upgrade {APP_NAME}"
+UV_LATEST = f"{APP_NAME}@latest"
+UV_REINSTALL_COMMAND = f"uv tool install {UV_LATEST}"
 PIPX_COMMAND = f"pipx upgrade {APP_NAME}"
 PIP_COMMAND = f"pip install --upgrade {APP_NAME}"
 LOCK_FILE = "update.lock"
@@ -38,6 +42,9 @@ RESTART_GRACE_SECONDS = 30.0
 FILE_SCHEME = "file"
 LOCKED_ERRNOS = frozenset({errno.EACCES, errno.EAGAIN})
 VERSION_SCRIPT = f"import importlib.metadata as m; print(m.version({APP_NAME!r}))"
+EXACT_VERSION_OPERATOR = "=="
+VERSION_WILDCARD = "*"
+NAME_SEPARATORS = re.compile(r"[-_.]+")
 
 
 class InstallMethod(StrEnum):
@@ -91,11 +98,44 @@ def detect_installation(environment: Environment, which: Callable[[str], str | N
     if source is not None and source.folder is not None:
         return _from_folder(source.folder, editable=source.editable, environment=environment)
     note = f"bussola was installed from {source.url}, so update it the way you installed it" if source else None
-    if (environment.prefix / UV_RECEIPT).is_file():
+    receipt = environment.prefix / UV_RECEIPT
+    if receipt.is_file():
+        if _pins_exact_version(receipt):
+            return _with_tool(Installation(InstallMethod.UV, UV_REINSTALL_COMMAND, note=note), which, "uv", "tool", "install", UV_LATEST)
         return _with_tool(Installation(InstallMethod.UV, UV_COMMAND, note=note), which, "uv", "tool", "upgrade", APP_NAME)
     if (environment.prefix / PIPX_METADATA).is_file():
         return _with_tool(Installation(InstallMethod.PIPX, PIPX_COMMAND, note=note), which, "pipx", "upgrade", APP_NAME)
     return _with_pip(Installation(InstallMethod.PIP, PIP_COMMAND, note=note), environment)
+
+
+class UvRequirement(BaseModel):
+    name: str
+    specifier: str = ""
+
+
+class UvTool(BaseModel):
+    requirements: list[UvRequirement] = []
+
+
+class UvReceipt(BaseModel):
+    tool: UvTool
+
+
+def _pins_exact_version(receipt: Path) -> bool:
+    try:
+        parsed = UvReceipt.model_validate(tomllib.loads(receipt.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return False
+    return any(_is_exact(requirement.specifier) for requirement in parsed.tool.requirements if _normalized(requirement.name) == APP_NAME)
+
+
+def _is_exact(specifier: str) -> bool:
+    clauses = (clause.strip() for clause in specifier.split(","))
+    return any(clause.startswith(EXACT_VERSION_OPERATOR) and VERSION_WILDCARD not in clause for clause in clauses)
+
+
+def _normalized(name: str) -> str:
+    return NAME_SEPARATORS.sub("-", name).lower()
 
 
 def _with_tool(installation: Installation, which: Callable[[str], str | None], name: str, *arguments: str) -> Installation:
