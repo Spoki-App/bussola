@@ -49,6 +49,11 @@ function tabOf(page: Page, name: RegExp) {
   return page.getByRole('navigation', { name: 'Open reviews' }).getByRole('listitem').filter({ has: page.getByRole('link', { name }) })
 }
 
+async function useScheme(page: Page, colorScheme: 'light' | 'dark') {
+  await page.emulateMedia({ colorScheme })
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.colorScheme)).toBe(colorScheme)
+}
+
 function markColor(page: Page, name: string) {
   return page.getByRole('img', { name }).evaluate((element) => getComputedStyle(element).color)
 }
@@ -85,9 +90,10 @@ test('a tab and the review header show whether its pull request was merged or cl
   await expect(openTab.getByRole('img', { name: /^Pull request/ })).toHaveCount(0)
   await expect(mergedTab.getByRole('img', { name: 'Pull request merged' })).toHaveAttribute('title', 'Pull request merged')
 
+  await useScheme(page, 'light')
   const light = { merged: await markColor(page, 'Pull request merged'), closed: await markColor(page, 'Pull request closed') }
   expect(light.merged).not.toBe(light.closed)
-  await page.emulateMedia({ colorScheme: 'dark' })
+  await useScheme(page, 'dark')
   const dark = { merged: await markColor(page, 'Pull request merged'), closed: await markColor(page, 'Pull request closed') }
   expect(dark.merged).not.toBe(dark.closed)
   expect(dark.merged).not.toBe(light.merged)
@@ -97,14 +103,14 @@ test('a tab and the review header show whether its pull request was merged or cl
   const badgeColor = () => badge.evaluate((element) => getComputedStyle(element).color)
   await page.goto(`/reviews/${String(merged)}`)
   await expect(badge).toHaveText('merged')
-  expect(await badgeColor()).toBe(dark.merged)
-  await page.emulateMedia({ colorScheme: 'light' })
-  expect(await badgeColor()).toBe(light.merged)
+  await expect.poll(badgeColor).toBe(dark.merged)
+  await useScheme(page, 'light')
+  await expect.poll(badgeColor).toBe(light.merged)
   await page.goto(`/reviews/${String(closed)}`)
   await expect(badge).toHaveText('closed')
-  expect(await badgeColor()).toBe(light.closed)
-  await page.emulateMedia({ colorScheme: 'dark' })
-  expect(await badgeColor()).toBe(dark.closed)
+  await expect.poll(badgeColor).toBe(light.closed)
+  await useScheme(page, 'dark')
+  await expect.poll(badgeColor).toBe(dark.closed)
   await page.goto(`/reviews/${String(open)}`)
   await expect(badge).toHaveCount(0)
 
@@ -113,8 +119,11 @@ test('a tab and the review header show whether its pull request was merged or cl
   await page.reload()
   await expect(mergedTab.getByRole('img', { name: 'Pull request merged' })).toBeVisible()
   await expect(closedTab.getByRole('img', { name: 'Pull request closed' })).toBeVisible()
-  const link = await mergedTab.getByRole('link').boundingBox()
-  const mark = await mergedTab.getByRole('img', { name: 'Pull request merged' }).boundingBox()
-  const tab = await mergedTab.boundingBox()
-  expect(link && mark && tab && mark.x >= link.x + link.width && mark.x + mark.width <= tab.x + tab.width).toBe(true)
+  const markFits = () => mergedTab.evaluate((tab) => {
+    const link = tab.querySelector('a')?.getBoundingClientRect()
+    const mark = tab.querySelector('[aria-label="Pull request merged"]')?.getBoundingClientRect()
+    const box = tab.getBoundingClientRect()
+    return link !== undefined && mark !== undefined && mark.left >= link.right && mark.right <= box.right
+  })
+  await expect.poll(markFits).toBe(true)
 })
