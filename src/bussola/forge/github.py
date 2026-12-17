@@ -17,7 +17,6 @@ from bussola.forge.base import (
     BranchDeletion,
     CommitText,
     Conversation,
-    DiffSide,
     FileViews,
     ForgeError,
     ForgeStatus,
@@ -33,12 +32,16 @@ from bussola.forge.base import (
     PullSignal,
     RateLimitError,
     RemoteComment,
-    RemoteNote,
-    RemoteThread,
     ReviewSubmission,
     SubmittedReview,
 )
 from bussola.forge.event_listener import EventListener
+from bussola.forge.github_conversation import (
+    ISSUE_COMMENT_PREFIX,
+    REVIEW_PREFIX,
+    ConversationReader,
+    PullAddress,
+)
 from bussola.forge.rate_limits import (
     MAX_RATE_LIMIT_WAIT_SECONDS,
     RATE_LIMIT_RETRIES,
@@ -66,8 +69,17 @@ query($owner: String!, $name: String!, $limit: Int!) {
         number title url headRefOid headRefName baseRefName state isDraft
         author { login }
         comments { totalCount }
-        reviewThreads(first: 100) { nodes { isResolved comments { totalCount } } }
+        reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes { isResolved comments { totalCount } } }
       }
+    }
+  }
+}
+"""
+OPEN_PULL_THREADS_QUERY = """
+query OpenPullThreads($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { isResolved comments { totalCount } } }
     }
   }
 }
@@ -79,26 +91,6 @@ REMOTE_PATTERNS = (
 )
 HUNK_HEADER = re.compile(r"^@@ -(?P<old>\d+)(?:,(?P<old_count>\d+))? \+(?P<new>\d+)(?:,(?P<new_count>\d+))? @@", re.MULTILINE)
 
-CONVERSATION_QUERY = """
-query($owner: String!, $name: String!, $number: Int!) {
-  viewer { login }
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      number title url state isDraft body headRefOid headRefName baseRefName isCrossRepository
-      author { login }
-      comments(first: 100) { nodes { databaseId author { login } body createdAt url } pageInfo { hasNextPage } }
-      reviews(first: 100) { nodes { databaseId author { login } body submittedAt url } pageInfo { hasNextPage } }
-      reviewThreads(first: 100) {
-        nodes {
-          id isResolved path line startLine diffSide
-          comments(first: 100) { nodes { databaseId author { login } body createdAt url } pageInfo { hasNextPage } }
-        }
-        pageInfo { hasNextPage }
-      }
-    }
-  }
-}
-"""
 COLLABORATORS_QUERY = """
 query Collaborators($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { assignableUsers(first: 100) { nodes { login } } }
@@ -141,11 +133,9 @@ query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
 """
 FILE_VIEWED_FIELD = "f{index}: {mutation}(input: {{pullRequestId: $pullRequestId, path: $p{index}}}) {{ clientMutationId }}"
 VIEWED_STATE = "VIEWED"
-ISSUE_COMMENT_PREFIX = "issue-"
 ASSET_URL = re.compile(r"https://github\.com/(?:user-attachments/assets/[0-9a-f-]{36}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/assets/\d+/[0-9a-f-]{36})")
 MAX_ASSET_BYTES = 25 * 1024 * 1024
 IMAGE_TYPE_PREFIX = "image/"
-REVIEW_PREFIX = "review-"
 MERGE_OPTIONS_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -227,10 +217,22 @@ class GitHubAdapter:
         owner, name = _repo(repository).split("/")
         response = self._graphql(OPEN_PULLS_QUERY, owner=owner, name=name, limit=PR_LIST_LIMIT)
         try:
-            nodes = response["data"]["repository"]["pullRequests"]["nodes"]
+            nodes: list[JsonObject] = response["data"]["repository"]["pullRequests"]["nodes"]
+            for node in nodes:
+                self._add_remaining_threads(owner, name, node)
         except (KeyError, TypeError) as error:
             raise ForgeError(f"GitHub did not return the pull requests of {repository}") from error
         return [_pull_request(node) for node in nodes]
+
+    def _add_remaining_threads(self, owner: str, name: str, node: JsonObject) -> None:
+        threads: JsonObject = node.get("reviewThreads") or {}
+        info: JsonObject = threads.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            return
+        number, cursor = int(node["number"]), str(info["endCursor"])
+        pages = self._graphql(OPEN_PULL_THREADS_QUERY, "--paginate", "--slurp", owner=owner, name=name, number=number, endCursor=cursor)
+        remaining = [thread for page in pages for thread in _nodes(page["data"]["repository"]["pullRequest"]["reviewThreads"])]
+        node["reviewThreads"] = {"nodes": [*_nodes(threads), *remaining]}
 
     def pull_request(self, repository: str, number: int) -> PullRequest:
         return _pull_request(self._json(["pr", "view", str(number), "--repo", _repo(repository), "--json", f"{PR_FIELDS},reviews"]))
@@ -268,21 +270,16 @@ class GitHubAdapter:
     def update_comment(self, repository: str, remote_id: str, body: str) -> None:
         self._write(["api", "--method", "PATCH", f"repos/{_repo(repository)}/pulls/comments/{_numeric(remote_id)}", "--input", "-"], {"body": body})
 
-    def pull_request_conversation(self, repository: str, number: int) -> Conversation:
+    def pull_request_conversation(self, repository: str, number: int, cursor: str | None = None) -> Conversation:
         owner, name = _repo(repository).split("/")
         fetched_at = datetime.now(UTC)
-        response = self._graphql(CONVERSATION_QUERY, owner=owner, name=name, number=number)
+        reader = ConversationReader(self._graphql, self._paginated, PullAddress(owner, name, number), fetched_at)
         try:
-            data = response["data"]
-            pull = data["repository"]["pullRequest"]
-        except (KeyError, TypeError) as error:
+            read = reader.read(cursor)
+        except (KeyError, TypeError, IndexError) as error:
             raise ForgeError(f"GitHub did not return the comments of pull request #{number}") from error
-        notes = [_note(item, ISSUE_COMMENT_PREFIX, "createdAt") for item in _nodes(pull.get("comments"))]
-        notes += [_note(item, REVIEW_PREFIX, "submittedAt") for item in _nodes(pull.get("reviews")) if str(item.get("body") or "").strip()]
-        threads = [_remote_thread(item) for item in _nodes(pull.get("reviewThreads"))]
-        viewer: JsonObject = data.get("viewer") or {}
-        notes = sorted(notes, key=lambda note: note.created_at)
-        return Conversation(str(viewer.get("login", "")), _pull_request(pull), notes, threads, _truncated(pull), fetched_at)
+        notes = sorted(read.notes, key=lambda note: note.created_at)
+        return Conversation(read.viewer, _pull_request(read.pull), notes, read.threads, read.partial, fetched_at, read.edits, read.cursor)
 
     def set_thread_resolved(self, thread_id: str, resolved: bool) -> None:
         mutation = RESOLVE_THREAD_MUTATION if resolved else UNRESOLVE_THREAD_MUTATION
@@ -531,45 +528,6 @@ def _branch_deletion(settings: JsonObject, head: HeadBranch | None) -> BranchDel
 
 def _nodes(connection: JsonObject | None) -> list[JsonObject]:
     return list((connection or {}).get("nodes") or [])
-
-
-def _truncated(pull: JsonObject) -> frozenset[NoteSource]:
-    threads = pull.get("reviewThreads")
-    more = {
-        NoteSource.COMMENTS: _has_more(pull.get("comments")),
-        NoteSource.REVIEWS: _has_more(pull.get("reviews")),
-        NoteSource.THREADS: _has_more(threads) or any(_has_more(thread.get("comments")) for thread in _nodes(threads)),
-    }
-    return frozenset(source for source, truncated in more.items() if truncated)
-
-
-def _has_more(connection: JsonObject | None) -> bool:
-    page_info: JsonObject = (connection or {}).get("pageInfo") or {}
-    return page_info.get("hasNextPage") is not False
-
-
-def _note(item: JsonObject, prefix: str, time_field: str) -> RemoteNote:
-    return RemoteNote(
-        remote_id=f"{prefix}{item['databaseId']}",
-        author=_login(item.get("author")),
-        body=str(item.get("body") or ""),
-        created_at=str(item.get(time_field) or ""),
-        url=str(item.get("url") or ""),
-    )
-
-
-def _remote_thread(item: JsonObject) -> RemoteThread:
-    line = item.get("line")
-    start = item.get("startLine")
-    return RemoteThread(
-        path=str(item.get("path") or ""),
-        line=int(line) if line is not None else None,
-        start_line=int(start) if start is not None else None,
-        side=DiffSide.LEFT if item.get("diffSide") == DiffSide.LEFT else DiffSide.RIGHT,
-        resolved=bool(item.get("isResolved", False)),
-        comments=[_note(comment, "", "createdAt") for comment in _nodes(item.get("comments"))],
-        remote_id=str(item.get("id") or ""),
-    )
 
 
 def _participants(pull: JsonObject) -> list[str]:

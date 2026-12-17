@@ -21,6 +21,7 @@ import { DiffWrapButton } from './DiffWrapToggle'
 import { Icon, IconButton } from './IconButton'
 import { ImagePreview } from './ImagePreview'
 import { QualifiedName } from './QualifiedName'
+import { SelectionCheckbox } from './SelectionCheckbox'
 import { UnitDiffView, type GutterSide, type TargetLine } from './UnitDiffView'
 
 export interface UnitActions {
@@ -42,6 +43,8 @@ interface Props {
   repoId: number
   unit: Unit
   focused: boolean
+  selected?: boolean
+  onSelect?: (unitId: number, checked: boolean, extend: boolean) => void
   onFocus: (unitId: number) => void
   register: (unitId: number, actions: UnitActions | null) => void
   onComment?: (target: CommentTarget) => void
@@ -85,7 +88,7 @@ function targetLine(target: LineLink | undefined, linked: FocusTarget | undefine
   return linked?.line === undefined ? undefined : { side: 'new', line: linked.line, lastLine: linked.lastLine }
 }
 
-export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused, onFocus, register, onComment, onCommentSelectEnd, renderWidgets, renderGutterMarkers, highlightRows, unitLabels, onNavigate, canNavigate, navigationTarget, linkedTarget }: Props) {
+export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused, selected: checked = false, onSelect, onFocus, register, onComment, onCommentSelectEnd, renderWidgets, renderGutterMarkers, highlightRows, unitLabels, onNavigate, canNavigate, navigationTarget, linkedTarget }: Props) {
   const todo = unit.todo
   const [expanded, setExpanded] = useState(todo)
   const [wasTodo, setWasTodo] = useState(todo)
@@ -258,9 +261,10 @@ export const UnitCard = memo(function UnitCard({ reviewId, repoId, unit, focused
   const canDescribe = !unit.binary && ai.loaded && !ai.description && !ai.pending
 
   return (
-    <article id={unitElementId(unit.id)} ref={linkedRef} className={`unit-card state-${unit.state}${focused ? ' focused' : ''}`} onClick={() => { onFocus(unit.id) }}>
+    <article id={unitElementId(unit.id)} ref={linkedRef} className={`unit-card state-${unit.state}${focused ? ' focused' : ''}${checked ? ' selected' : ''}`} onClick={() => { onFocus(unit.id) }}>
       <header className="unit-header">
         <div className="unit-heading">
+          {onSelect && <SelectionCheckbox state={checked ? 'checked' : 'unchecked'} label={`Select ${unitTitle(unit)}`} onToggle={(next, extend) => { onSelect(unit.id, next, extend) }} />}
           <button type="button" className="disclosure" aria-expanded={expanded} aria-label={expanded ? 'Collapse unit' : 'Expand unit'} onClick={() => { setExpanded(!expanded) }}>
             {expanded ? '▾' : '▸'}
           </button>

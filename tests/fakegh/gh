@@ -25,6 +25,9 @@ MERGE_SETTINGS = {
     "deleteBranchOnMerge": False,
 }
 SECONDARY_RATE_LIMIT = "You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later."
+PAGE_SIZE = 100
+ISSUE_COMMENTS_SINCE = re.compile(r"^repos/[^/]+/[^/]+/issues/\d+/comments\?since=([^&]+)")
+REVIEW_COMMENTS_SINCE = re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+/comments\?since=([^&]+)")
 MERGE_STATUS = {"mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": None, "statusCheckRollup": {"state": "SUCCESS"}}
 
 
@@ -74,6 +77,11 @@ def api(args, state, payload):
         fail("HTTP 422: Unprocessable Entity")
     if FILES.match(endpoint):
         return [state["files"]]
+    if match := ISSUE_COMMENTS_SINCE.match(endpoint):
+        return [rest_comments(state.get("conversation", {}).get("comments", []), match[1])]
+    if match := REVIEW_COMMENTS_SINCE.match(endpoint):
+        threads = [thread for _, thread in thread_pairs(state)]
+        return [rest_comments([item for thread in threads for item in thread_comments(thread)], match[1])]
     if REVIEWS.match(endpoint):
         if any(item["body"] in state.get("refused_comments", []) for item in payload.get("comments", [])):
             fail("Unprocessable Entity: pull_request_review_thread.line must be part of the diff (HTTP 422)")
@@ -93,6 +101,21 @@ def api(args, state, payload):
         state.setdefault("deleted_branches", []).append(f"{match[1]}:{match[2]}")
         return None
     fail(f"unexpected endpoint {endpoint}")
+
+
+def rest_comments(items, since):
+    found = [item for item in visible(items) if item.get("updatedAt", item.get("createdAt", "")) >= since]
+    return [
+        {
+            "id": item["databaseId"],
+            "user": item.get("author"),
+            "body": item.get("body", ""),
+            "created_at": item.get("createdAt"),
+            "updated_at": item.get("updatedAt", item.get("createdAt")),
+            "html_url": item.get("url"),
+        }
+        for item in found
+    ]
 
 
 def merge(state, number, payload):
@@ -128,12 +151,169 @@ def pull_requests(args, state):
     return [pr for pr in state["prs"] if pr["headRefName"] == option(args, "--head") and pr["baseRefName"] == option(args, "--base")]
 
 
-def page(nodes, has_next_page):
-    return {"nodes": nodes, "pageInfo": {"hasNextPage": has_next_page}}
-
-
 def variable(args, name):
     return next(arg.split("=", 1)[1] for arg in args if arg.startswith(f"{name}="))
+
+
+def optional(args, name):
+    return next((arg.split("=", 1)[1] for arg in args if arg.startswith(f"{name}=")), None)
+
+
+def operation_of(args):
+    match = next((re.match(r"^query=\s*query (\w+)\(", arg) for arg in args if arg.startswith("query=")), None)
+    return match[1] if match else None
+
+
+def visible(items):
+    return sorted((item for item in items if not item.get("hidden")), key=lambda item: item["databaseId"])
+
+
+def connection(pairs, after, first=PAGE_SIZE, shape="edges"):
+    start = 0 if after is None else next((index for index, (key, _) in enumerate(pairs) if key > int(after.split(":")[1])), len(pairs))
+    chunk = pairs[start : start + first]
+    end = f"cursor:{chunk[-1][0]}" if chunk else None
+    result = {"totalCount": len(pairs), "pageInfo": {"hasNextPage": start + first < len(pairs), "endCursor": end}}
+    if shape == "edges":
+        result["edges"] = [{"cursor": f"cursor:{key}", "node": node} for key, node in chunk]
+    else:
+        result["nodes"] = [node for _, node in chunk]
+    return result
+
+
+def note_pairs(items):
+    return [(item["databaseId"], item) for item in visible(items)]
+
+
+def thread_comments(thread):
+    return thread.get("comments", {}).get("nodes", [])
+
+
+def thread_pairs(state):
+    threads = state.get("conversation", {}).get("reviewThreads", [])
+    return [(index, thread) for index, thread in enumerate(threads) if not thread.get("hidden")]
+
+
+def served(state, conn):
+    nodes = [edge["node"] for edge in conn.get("edges", [])] + conn.get("nodes", [])
+    state.setdefault("served", []).extend(node["databaseId"] for node in nodes if "body" in node)
+    return conn
+
+
+def thread_node(state, thread, summary):
+    fields = {key: thread.get(key) for key in ("id", "isResolved", "path", "line", "startLine", "diffSide")}
+    comments = visible(thread_comments(thread))
+    if summary:
+        return {**fields, "comments": {"totalCount": len(comments), "nodes": [{"databaseId": item["databaseId"]} for item in comments[:1]]}}
+    return {**fields, "comments": served(state, connection(note_pairs(thread_comments(thread)), None))}
+
+
+def threads_connection(state, after, summary):
+    pairs = [(index, thread_node(state, thread, summary)) for index, thread in thread_pairs(state)]
+    return connection(pairs, after, shape="nodes")
+
+
+def lists(state, key, after, summary=False):
+    conversation = state.get("conversation", {})
+    if key == "reviewThreads":
+        return threads_connection(state, after, summary)
+    items = [{"state": "COMMENTED", **item} for item in conversation.get(key, [])] if key == "reviews" else conversation.get(key, [])
+    return served(state, connection(note_pairs(items), after))
+
+
+def paginate(args, page):
+    after = optional(args, "endCursor")
+    pages = []
+    while True:
+        response, conn = page(after)
+        pages.append(response)
+        if "--paginate" not in args or not conn["pageInfo"]["hasNextPage"]:
+            return pages if "--slurp" in args else pages[0]
+        after = conn["pageInfo"]["endCursor"]
+
+
+def find_pull(args, state):
+    found = [pr for pr in state["prs"] if pr["number"] == int(variable(args, "number"))]
+    return found[0] if found else None
+
+
+def conversation(args, state):
+    found = find_pull(args, state)
+    pull = None
+    if found:
+        summary = "comments(first: 1)" in next(arg for arg in args if arg.startswith("query="))
+        pull = {key: value for key, value in found.items() if key not in ("comments", "reviewThreads")}
+        pull["comments"] = lists(state, "comments", optional(args, "comments"))
+        pull["reviews"] = lists(state, "reviews", optional(args, "reviews"))
+        pull["reviewThreads"] = lists(state, "reviewThreads", None, summary)
+    return {"data": {"viewer": {"login": state.get("viewer", "alice-gh")}, "repository": {"pullRequest": pull}}}
+
+
+def conversation_pages(key, summary=False):
+    def pages(args, state):
+        def page(after):
+            conn = lists(state, key, after, summary)
+            return {"data": {"repository": {"pullRequest": {key: conn}}}}, conn
+
+        return paginate(args, page)
+
+    return pages
+
+
+def find_thread(state, thread_id):
+    return next((thread for _, thread in thread_pairs(state) if thread.get("id") == thread_id), None)
+
+
+def single_thread_comments(args, state):
+    thread = find_thread(state, variable(args, "thread"))
+
+    def page(after):
+        conn = served(state, connection(note_pairs(thread_comments(thread)), after))
+        return {"data": {"node": {"comments": conn}}}, conn
+
+    return paginate(args, page)
+
+
+def thread_batch(args, state):
+    state.setdefault("batches", []).append(sorted(arg.split("=", 1)[1] for arg in args if re.match(r"^t\d+=", arg)))
+    data = {}
+    for arg in args:
+        if match := re.match(r"^t(\d+)=(.*)$", arg):
+            thread = find_thread(state, match[2])
+            after = optional(args, f"a{match[1]}")
+            data[f"t{match[1]}"] = {"comments": served(state, connection(note_pairs(thread_comments(thread)), after))} if thread else None
+    return {"data": data}
+
+
+def open_pull_threads(args, state):
+    nodes = find_pull(args, state).get("reviewThreads", {}).get("nodes", [])
+
+    def page(after):
+        conn = connection(list(enumerate(nodes)), after, shape="nodes")
+        return {"data": {"repository": {"pullRequest": {"reviewThreads": conn}}}}, conn
+
+    return paginate(args, page)
+
+
+def open_pulls(state):
+    pulls = []
+    for pr in state["prs"]:
+        if pr.get("state", "OPEN") != "OPEN":
+            continue
+        threads = pr.get("reviewThreads", {}).get("nodes", [])
+        pulls.append({**pr, "reviewThreads": connection(list(enumerate(threads)), None, shape="nodes")})
+    return {"data": {"repository": {"pullRequests": {"nodes": pulls}}}}
+
+
+CONVERSATION_QUERIES = {
+    "Conversation": conversation,
+    "ConversationComments": conversation_pages("comments"),
+    "ConversationReviews": conversation_pages("reviews"),
+    "ConversationThreads": conversation_pages("reviewThreads"),
+    "ConversationThreadSummaries": conversation_pages("reviewThreads", summary=True),
+    "ThreadComments": single_thread_comments,
+    "ThreadBatch": thread_batch,
+    "OpenPullThreads": open_pull_threads,
+}
 
 
 def file_views(args, state):
@@ -229,22 +409,13 @@ def main():
     if args[:2] == ["api", "graphql"] and any("viewerMergeHeadlineText" in arg for arg in args):
         print(json.dumps(merge_options(args, state)))
         return
-    if args[:2] == ["api", "graphql"] and any("pullRequest(number" in arg for arg in args):
-        conversation = state.get("conversation", {})
-        number = int(variable(args, "number"))
-        found = [pr for pr in state["prs"] if pr["number"] == number]
-        pull = None
-        if found:
-            pull = {key: value for key, value in found[0].items() if key not in ("comments", "reviewThreads")}
-            more = state.get("more_pages", [])
-            pull.update({key: page(conversation.get(key, []), key in more) for key in ("comments", "reviews", "reviewThreads")})
-            for thread in pull["reviewThreads"]["nodes"]:
-                thread["comments"].setdefault("pageInfo", {"hasNextPage": False})
-        print(json.dumps({"data": {"viewer": {"login": state.get("viewer", "alice-gh")}, "repository": {"pullRequest": pull}}}))
+    if args[:2] == ["api", "graphql"] and (operation := operation_of(args)) in CONVERSATION_QUERIES:
+        response = CONVERSATION_QUERIES[operation](args, state)
+        STATE.write_text(json.dumps(state))
+        print(json.dumps(response))
         return
     if args[:2] == ["api", "graphql"]:
-        open_pulls = [pr for pr in state["prs"] if pr.get("state", "OPEN") == "OPEN"]
-        print(json.dumps({"data": {"repository": {"pullRequests": {"nodes": open_pulls}}}}))
+        print(json.dumps(open_pulls(state)))
         return
     result = pull_requests(args, state) if args[0] == "pr" else api(args, state, payload)
     STATE.write_text(json.dumps(state))

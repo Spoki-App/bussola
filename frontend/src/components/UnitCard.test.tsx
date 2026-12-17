@@ -395,4 +395,35 @@ describe('UnitCard', () => {
       expect(codeCell(container)).toBeDefined()
     })
   })
+
+  it('offers a checkbox to select the unit only when selection is on', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    const client = new QueryClient()
+    const onSelect = vi.fn()
+    const onFocus = vi.fn()
+    const card = (selected: boolean, select?: typeof onSelect) => (
+      <QueryClientProvider client={client}>
+        <UnitCard reviewId={1} repoId={1} unit={unit('new')} focused={false} selected={selected} onSelect={select} onFocus={onFocus} register={() => undefined} />
+      </QueryClientProvider>
+    )
+    const { rerender, container } = render(card(false))
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    rerender(card(false, onSelect))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select total' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select total' }), { shiftKey: true })
+
+    expect(onSelect.mock.calls).toEqual([
+      [1, true, false],
+      [1, true, true],
+    ])
+    expect(onFocus).toHaveBeenCalledWith(1)
+    expect(container.querySelector('article')).not.toHaveClass('selected')
+
+    rerender(card(true, onSelect))
+
+    expect(screen.getByRole('checkbox', { name: 'Select total' })).toBeChecked()
+    expect(container.querySelector('article')).toHaveClass('selected')
+  })
 })

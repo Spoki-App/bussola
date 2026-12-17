@@ -150,6 +150,22 @@ export interface ApprovalRequest {
   base_range?: LineRange | null
 }
 
+export interface BulkApprovalRequest {
+  revision_id?: number
+  unit_ids?: number[]
+  paths?: string[]
+}
+
+export interface BulkApprovalResult {
+  approved_unit_ids: number[]
+  skipped_unit_ids: number[]
+}
+
+export interface BulkRevocationResult {
+  revoked_unit_ids: number[]
+  skipped_unit_ids: number[]
+}
+
 export type ThreadScope = 'review' | 'file' | 'unit'
 export type ThreadStatus = 'open' | 'resolved'
 export type Side = 'head' | 'base'

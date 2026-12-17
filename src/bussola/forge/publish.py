@@ -285,6 +285,7 @@ class _Publisher:
         for comment in comments:
             record = PublishedComment(comment.id, self.adapter.provider, remote.remote_id, remote.url, body_hash(self.context, comment))
             self.context.store.forge.save_published(record)
+        self.link.conversation_cursor = None
         self.context.store.commit()
 
 
