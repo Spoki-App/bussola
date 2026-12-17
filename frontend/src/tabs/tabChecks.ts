@@ -5,6 +5,7 @@ import { getJson, postJson } from '../api/client'
 import { applyGitHubSync } from '../api/forge'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
+import { useAutoSync } from '../settings/autoSync'
 import type { TabStatus } from './tabList'
 import { createCheckSchedule } from './checkSchedule'
 import { useTabList, type TabStore } from './tabStore'
@@ -51,7 +52,8 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
   }, [activeId])
 
   const list = useTabList(store)
-  const followed = enabled ? list.tabs.map((tab) => tab.reviewId) : activeId === null ? [] : [activeId]
+  const auto = useAutoSync()
+  const followed = !auto ? [] : enabled ? list.tabs.map((tab) => tab.reviewId) : activeId === null ? [] : [activeId]
   const followedKey = followed.sort((first, second) => second - first).join(',')
   useEffect(() => {
     const controller = new AbortController()
@@ -85,7 +87,7 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
   }, [followedKey, client, schedule, store])
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !auto) {
       return
     }
     const controller = new AbortController()
@@ -119,5 +121,5 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [enabled, schedule, store])
+  }, [enabled, auto, schedule, store])
 }

@@ -8,6 +8,7 @@ import { imageAlt, insertRichImage, replaceRange, replaceRichBeforeCaret, replac
 import { applyFormat, changedRange, type FormatAction } from '../markdown/format'
 import { filterMentions, mentionQuery } from '../markdown/mentions'
 import { richHtmlFor, richToMarkdown } from '../markdown/richText'
+import { useAutoSyncHold } from '../review/autoSyncHold'
 import { readStored, writeStored } from '../settings/storage'
 import { ErrorNote } from './Badges'
 import { Markdown } from './Markdown'
@@ -134,6 +135,7 @@ export function Composer({
   const previewRef = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLDivElement>(null)
   const candidates = useMentionCandidates(reviewId, mention !== null)
+  useAutoSyncHold(body.trim() !== '' || initial !== '')
   useEffect(() => {
     if (autoFocus) {
       editor.current?.focus()
