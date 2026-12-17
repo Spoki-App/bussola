@@ -45,7 +45,7 @@ export function wantsAutoReceive(enabled: boolean, review: ReviewDetail, convers
 export function useAutoReceive({ review, conversation, manualBusy, onReceived }: Options): { status: AutoReceiveStatus; pending: boolean } {
   const reviewId = review.id
   const client = useQueryClient()
-  const enabled = useAutoSync()
+  const enabled = useAutoSync(reviewId)
   const held = useAutoSyncHeld()
   const visible = useDocumentVisible()
   const receive = useReceive(reviewId)

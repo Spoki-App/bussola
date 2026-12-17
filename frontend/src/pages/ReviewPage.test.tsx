@@ -239,7 +239,7 @@ describe('ReviewPage auto-sync', () => {
     const server = stubAutoServer()
     renderPage()
 
-    expect(await screen.findByText(/Auto-sync is off: new commits and comments come in only when you press Sync/)).toBeInTheDocument()
+    expect(await screen.findByText(/New commits and comments come in only when you press Sync/)).toBeInTheDocument()
     await flush()
     expect(server.calls.filter((call) => GITHUB_CALLS.includes(call))).toEqual([])
 
@@ -249,12 +249,18 @@ describe('ReviewPage auto-sync', () => {
     expect(server.count(REFRESH)).toBe(0)
   })
 
-  it('starts at once when it is turned on from the header', async () => {
+  it('is turned off and on for this pull request from the header, whatever the setting says', async () => {
     setAutoSync(false)
     const server = stubAutoServer()
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on auto-sync' }))
+    const autoSync = await screen.findByRole('switch', { name: 'Auto-sync this pull request' })
+    expect(autoSync).not.toBeChecked()
+    expect(autoSync).toHaveTextContent('Auto-sync off')
+    fireEvent.click(autoSync)
+    expect(autoSync).toBeChecked()
+    expect(autoSync).toHaveTextContent('Auto-sync on')
+    expect(window.localStorage.getItem('bussola.autoSync')).toBe('false')
 
     await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
     expect(await screen.findByText(/^Auto-sync brought in the new commits/)).toBeInTheDocument()

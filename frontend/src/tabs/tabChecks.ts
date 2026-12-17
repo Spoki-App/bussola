@@ -6,7 +6,7 @@ import { applyGitHubSync } from '../api/forge'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
 import { reviewStatus } from '../review/reviewFilter'
-import { useAutoSync } from '../settings/autoSync'
+import { autoSyncEnabled, useAutoSyncedReviews } from '../settings/autoSync'
 import type { TabStatus } from './tabList'
 import { createCheckSchedule } from './checkSchedule'
 import { useTabList, type TabStore } from './tabStore'
@@ -55,8 +55,7 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
   }, [activeId])
 
   const list = useTabList(store)
-  const auto = useAutoSync()
-  const followed = !auto ? [] : enabled ? list.tabs.map((tab) => tab.reviewId) : activeId === null ? [] : [activeId]
+  const followed = useAutoSyncedReviews(enabled ? list.tabs.map((tab) => tab.reviewId) : activeId === null ? [] : [activeId])
   const followedKey = followed.sort((first, second) => second - first).join(',')
   useEffect(() => {
     const controller = new AbortController()
@@ -90,7 +89,7 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
   }, [followedKey, client, schedule, store])
 
   useEffect(() => {
-    if (!enabled || !auto) {
+    if (!enabled) {
       return
     }
     const controller = new AbortController()
@@ -106,7 +105,7 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
         }
         if (tab.reviewId === active.current) {
           schedule.checked(tab.reviewId)
-        } else if (schedule.isDue(tab.reviewId)) {
+        } else if (autoSyncEnabled(tab.reviewId) && schedule.isDue(tab.reviewId)) {
           schedule.checked(tab.reviewId)
           await checkTab(tab.reviewId, tab.status, controller.signal).then(
             (status) => { store.status(tab.reviewId, status) },
@@ -124,5 +123,5 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [enabled, auto, schedule, store])
+  }, [enabled, schedule, store])
 }

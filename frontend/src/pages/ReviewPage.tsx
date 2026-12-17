@@ -16,6 +16,7 @@ import { CopyLinkButton } from '../components/CopyLinkButton'
 import { DiffLayoutSwitch } from '../components/DiffLayoutPanel'
 import { ExternalLink } from '../components/ExternalLink'
 import { FileTree } from '../components/FileTree'
+import { AutoSyncSwitch } from '../components/AutoSyncToggle'
 import { GitHubSyncStatus } from '../components/GitHubSyncStatus'
 import { Icon, IconButton } from '../components/IconButton'
 import { LinkPullRequest } from '../components/LinkPullRequest'
@@ -213,6 +214,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
         )}
       </div>
       <div className="review-actions">
+        {isPullRequest && <AutoSyncSwitch reviewId={review.id} />}
         <button type="button" onClick={runSync} disabled={busy} title={`${review.pull_request_review ? PULL_SYNC_TITLE : SYNC_TITLE} Shortcut: r`}>
           {syncLabel(review, sync.isPending)}
         </button>

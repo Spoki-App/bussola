@@ -253,7 +253,9 @@ bussola contacts GitHub only when you press one of these buttons, or for [auto-s
 
 ### Auto-sync
 
-**Auto-sync**, in **Settings** under **Pull requests**, is on by default. While a pull request review is open in a window you can see, it keeps the review up to date by itself:
+**Auto-sync** is on by default. The **Auto-sync on** switch next to **Sync**, at the top of each pull request review, shows its state and turns it off or on for that pull request only. A tab whose pull request has it off shows a pause icon, and the menu of a tab (right-click) turns it off or on too. **Auto-sync** in **Settings** under **Pull requests** is the choice for all the pull requests you did not set one by one.
+
+While it is on and the review is open in a window you can see, it keeps the review up to date by itself:
 
 - The comments are synced with GitHub every 3 minutes and when you come back to the page, and the [changes announced by GitHub](#changes-announced-by-github) are followed, as described above.
 - When new commits are pushed to an open pull request, it brings them in as **Get new commits without sending** does: it fetches them into `refs/bussola/pull/<number>`, records the new revision and imports the comments of GitHub. It never sends your comments and never marks files as viewed on GitHub: that is left to **Sync**. The header then says which revision was recorded and how many of your comments still wait for **Sync**.
@@ -266,7 +268,7 @@ It waits, and goes on by itself afterwards:
 
 It stops for a pull request that was merged or closed. When the new commits cannot be brought in (GitHub or the remote cannot be reached, or a rate limit), the header says why and it tries again after a minute, then two, four and so on up to thirty minutes. When the same review is open in several windows, only one of them brings the commits in and the others follow it.
 
-Turned off, bussola contacts GitHub for a review only when you press **Sync** or **Get new commits without sending**: no periodic sync, no listening for the events of GitHub, and no checks of the tabs not on screen. The header says that auto-sync is off and offers **Turn on auto-sync**, and **Get new commits without sending** when you have comments not sent yet. The choice is kept in this browser and applies to all its windows at once.
+Turned off for a pull request, bussola contacts GitHub for it only when you press **Sync** or **Get new commits without sending**: no periodic sync, no listening for the events of GitHub, and no checks of its tab while it is not on screen. The header says so, and offers **Get new commits without sending** when you have comments not sent yet. Other pull requests are not affected. The choices are kept in this browser and apply to all its windows at once. A pull request you set the same way as **Settings** follows **Settings** again from then on.
 
 ### Sending comments to GitHub
 
