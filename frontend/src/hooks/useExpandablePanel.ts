@@ -23,7 +23,7 @@ export function useExpandablePanel() {
   const [expanded, setExpanded] = useState(false)
   const moving = useRef<{ anchor: ScrollAnchor | null } | null>(null)
 
-  const scrollPlace = useCallback((open: boolean) => ({ scroller: open ? frame.current : column.current, inset: open ? (header.current?.offsetHeight ?? 0) : 0 }), [])
+  const scrollPlace = useCallback((open: boolean) => ({ scroller: open ? frame.current : column.current, inset: header.current?.offsetHeight ?? 0 }), [])
 
   const change = useCallback(
     (next: boolean) => {

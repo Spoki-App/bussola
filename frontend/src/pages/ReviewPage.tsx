@@ -547,10 +547,12 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
             <AskAiContext value={sidePanel ? askAi : null}>
               <div className={`review-layout${sidePanel ? (panelHidden ? ' panel-hidden' : ' with-panel') : ''}${filesHidden ? ' files-hidden' : ''}`}>
                 <aside className="sidebar" aria-label="Files">
-                  <button type="button" className="sidebar-toggle" aria-expanded={!filesHidden} aria-controls={filesHidden ? undefined : 'file-tree'} title={filesHidden ? 'Show files' : 'Hide files'} onClick={toggleFiles}>
-                    <SidebarIcon />
-                    {!filesHidden && <span>Files</span>}
-                  </button>
+                  <div className="sidebar-header">
+                    <button type="button" className="sidebar-toggle" aria-expanded={!filesHidden} aria-controls={filesHidden ? undefined : 'file-tree'} title={filesHidden ? 'Show files' : 'Hide files'} onClick={toggleFiles}>
+                      <SidebarIcon />
+                      {!filesHidden && <span>Files</span>}
+                    </button>
+                  </div>
                   {!filesHidden && (
                     <>
                       {unitControls}
