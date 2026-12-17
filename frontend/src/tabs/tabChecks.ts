@@ -5,6 +5,7 @@ import { getJson, postJson } from '../api/client'
 import { applyGitHubSync } from '../api/forge'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
+import { reviewStatus } from '../review/reviewFilter'
 import type { TabStatus } from './tabList'
 import { createCheckSchedule } from './checkSchedule'
 import { useTabList, type TabStore } from './tabStore'
@@ -12,19 +13,21 @@ import { useTabList, type TabStore } from './tabStore'
 export const TAB_CHECK_TICK_MS = 30 * 1000
 
 export function tabStatus(review: ReviewDetail, newCommits: boolean): TabStatus {
+  const pullState = reviewStatus(review)
   return {
     counts: review.counts,
     approved: review.approved,
     total: review.total,
     openThreads: review.open_threads,
     toSend: review.pull_request ? review.unsent_comments : 0,
-    newCommits: review.pull_request ? newCommits : false,
+    newCommits: review.pull_request && pullState === 'open' ? newCommits : false,
     pullRequest: review.pull_request !== null,
+    pullState,
   }
 }
 
 async function newCommitsOf(reviewId: number, known: TabStatus | undefined): Promise<boolean> {
-  if (known?.pullRequest === false) {
+  if (known?.pullRequest === false || known?.pullState === 'merged') {
     return false
   }
   try {

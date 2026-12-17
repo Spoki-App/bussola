@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ReviewPullRequest } from '../api/types'
-import { reviewDocumentTitle } from './reviewName'
+import { reviewDocumentTitle, reviewPageTitle } from './reviewName'
 
-function pull(number: number, title: string | null): ReviewPullRequest {
-  return { number, title, url: null, author: null, state: 'OPEN', description: null }
+function pull(number: number, title: string | null, state: string | null = 'OPEN'): ReviewPullRequest {
+  return { number, title, url: null, author: null, state, description: null }
 }
 
 describe('reviewDocumentTitle', () => {
@@ -20,5 +20,18 @@ describe('reviewDocumentTitle', () => {
 
   it('names a branch review by project and branch', () => {
     expect(reviewDocumentTitle({ repo_name: 'bussola', head_ref: 'feature/window-title', pull_request: null })).toBe('bussola feature/window-title')
+  })
+})
+
+describe('reviewPageTitle', () => {
+  it('starts with the state of a pull request that is merged or closed, so it shows on a browser tab', () => {
+    expect(reviewPageTitle({ repo_name: 'bussola', head_ref: 'x', pull_request: pull(7, 'Fix', 'MERGED') })).toBe('Merged: bussola#7 Fix')
+    expect(reviewPageTitle({ repo_name: 'bussola', head_ref: 'x', pull_request: pull(7, 'Fix', 'CLOSED') })).toBe('Closed: bussola#7 Fix')
+  })
+
+  it('is the plain name of an open pull request, of one whose state is not known and of a branch review', () => {
+    expect(reviewPageTitle({ repo_name: 'bussola', head_ref: 'x', pull_request: pull(7, 'Fix') })).toBe('bussola#7 Fix')
+    expect(reviewPageTitle({ repo_name: 'bussola', head_ref: 'x', pull_request: pull(7, 'Fix', null) })).toBe('bussola#7 Fix')
+    expect(reviewPageTitle({ repo_name: 'bussola', head_ref: 'feature/x', pull_request: null })).toBe('bussola feature/x')
   })
 })

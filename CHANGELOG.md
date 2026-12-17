@@ -4,6 +4,10 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- A tab shows when the pull request of its review was merged or closed, without opening it: a purple merge icon for merged, a red closed icon for closed, each saying "Pull request merged" or "Pull request closed" on hover and to screen readers. The tab learns it when it is open on screen, from its checks in the background and as soon as GitHub announces it, and keeps it across a reload. The window title of a merged or closed review starts with "Merged:" or "Closed:", so it also shows on a browser tab and on the tabs of the installed app. A merged pull request no longer shows new commits on its tab, and its tab no longer asks GitHub about it in the background.
+
 ### Fixed
 
 - **Update now** works when bussola was installed with uv at a set version, such as `uv tool install bussola==0.6.0`. It ran `uv tool upgrade bussola`, which keeps that version, and failed with "bussola 0.6.0 is still the installed version". It now runs `uv tool install bussola@latest` for such an install, and shows that command to run by hand.

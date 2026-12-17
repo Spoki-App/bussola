@@ -390,8 +390,8 @@ describe('the state of a review on its tab', () => {
     visit(1)
     visit(2)
 
-    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 3, toSend: 1, newCommits: true, pullRequest: true }) })
-    act(() => { store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false }) })
+    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 3, toSend: 1, newCommits: true, pullRequest: true, pullState: 'open' }) })
+    act(() => { store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false, pullState: 'open' }) })
 
     const [first, second] = within(tabBar()).getAllByRole('listitem')
     expect(within(first).getByRole('progressbar', { name: 'Progress of Review 1' })).toHaveAttribute('aria-valuenow', '50')
@@ -400,6 +400,66 @@ describe('the state of a review on its tab', () => {
     expect(within(second).getByRole('progressbar')).toBeInTheDocument()
     expect(within(second).queryByRole('img')).toBeNull()
     expect(shownTabs()).toEqual(['Review 1', 'Review 2'])
+  })
+
+  it('marks a tab whose pull request is merged or closed, apart from one still open', () => {
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    visit(3)
+    act(() => {
+      store.label(1, 'demo#1 Add totals')
+      store.status(1, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'merged' })
+      store.status(2, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'closed' })
+      store.status(3, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'open' })
+    })
+
+    const [merged, closed, open] = within(tabBar()).getAllByRole('listitem')
+    const mergedMark = within(merged).getByRole('img', { name: 'Pull request merged' })
+    expect(mergedMark).toHaveAttribute('title', 'Pull request merged')
+    expect(mergedMark).toHaveClass('pull-merged')
+    expect(within(merged).queryByRole('img', { name: 'Pull request closed' })).toBeNull()
+    expect(within(merged).getByRole('link', { name: 'demo#1 Add totals' })).toHaveAttribute('title', 'demo#1 Add totals\nPull request merged')
+    expect(merged).toHaveClass('pull-finished')
+    expect(within(merged).getByRole('progressbar')).toBeInTheDocument()
+
+    const closedMark = within(closed).getByRole('img', { name: 'Pull request closed' })
+    expect(closedMark).toHaveAttribute('title', 'Pull request closed')
+    expect(closedMark).toHaveClass('pull-closed')
+    expect(within(closed).queryByRole('img', { name: 'Pull request merged' })).toBeNull()
+    expect(within(closed).getByRole('link', { name: 'Review 2' })).toHaveAttribute('title', 'Review 2\nPull request closed')
+
+    expect(within(open).queryByRole('img')).toBeNull()
+    expect(open).not.toHaveClass('pull-finished')
+    expect(within(open).getByRole('link', { name: 'Review 3' })).toHaveAttribute('title', 'Review 3')
+  })
+
+  it('shows the state of the pull request first, before its open threads and comments still to send', () => {
+    const { store } = renderTabs()
+    visit(1)
+    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 2, toSend: 1, newCommits: false, pullRequest: true, pullState: 'merged' }) })
+
+    const marks = within(tabBar()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))
+    expect(marks).toEqual(['Pull request merged', '2 open threads', 'Needs a sync: 1 comment to send'])
+  })
+
+  it('keeps the merged mark on a tab in a group, active or not, and across a reload', () => {
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    act(() => {
+      store.startGroup(1, 'g1')
+      store.assign(2, 'g1')
+      store.status(1, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'merged' })
+    })
+
+    const grouped = within(tabBar()).getAllByRole('listitem').find((item) => item.classList.contains('review-tab') && within(item).queryByRole('link', { name: 'Review 1' }))
+    expect(grouped).toHaveClass('grouped')
+    expect(within(grouped as HTMLElement).getByRole('img', { name: 'Pull request merged' })).toBeInTheDocument()
+
+    visit(1)
+    expect(within(tabBar()).getByRole('img', { name: 'Pull request merged' })).toBeInTheDocument()
+    expect(createTabStore().list().tabs.find((tab) => tab.reviewId === 1)?.status?.pullState).toBe('merged')
   })
 
   it('keeps on the tab what its review shows, with the new commits found on GitHub', () => {
@@ -429,7 +489,98 @@ describe('the state of a review on its tab', () => {
       </QueryClientProvider>,
     )
 
-    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 2, newCommits: true, pullRequest: true })
+    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 2, newCommits: true, pullRequest: true, pullState: 'open' })
+  })
+
+  it('keeps on the tab that its pull request was merged, leaving out new commits it can no longer take', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)))
+    const store = createTabStore()
+    act(() => { store.open(6) })
+    const client = new QueryClient()
+    client.setQueryData(['github-sync', 6, 'abc'], { new_commits: true })
+    const review = (state: string) => ({
+      id: 6,
+      counts,
+      approved: 2,
+      total: 4,
+      open_threads: 0,
+      unsent_comments: 0,
+      pull_request: { url: 'https://github.com/demo/demo/pull/6', state },
+      latest_revision: { head_sha: 'abc' },
+    }) as unknown as ReviewDetail
+    function Route({ state }: { state: string }) {
+      useReviewTab(6, review(state), false, store)
+      return null
+    }
+
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <Route state="OPEN" />
+      </QueryClientProvider>,
+    )
+    expect(store.list().tabs[0].status).toMatchObject({ pullState: 'open', newCommits: true })
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <Route state="MERGED" />
+      </QueryClientProvider>,
+    )
+    expect(store.list().tabs[0].status).toMatchObject({ pullState: 'merged', newCommits: false })
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <Route state="CLOSED" />
+      </QueryClientProvider>,
+    )
+    expect(store.list().tabs[0].status).toMatchObject({ pullState: 'closed', newCommits: false })
+  })
+
+  it('finds out in the background that a pull request was merged or closed, and stops asking GitHub about a merged one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const asked: string[] = []
+    const states: Record<number, string> = { 1: 'MERGED', 2: 'CLOSED', 3: 'OPEN' }
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url}`)
+      if (url.endsWith('/forge/sync')) {
+        return Promise.resolve(Response.json({ changes: 0, new_commits: false, state: 'OPEN' }))
+      }
+      const id = Number(url.split('/').at(-1))
+      return Promise.resolve(Response.json({ id, counts, approved: 2, total: 4, open_threads: 0, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1', state: states[id] } }))
+    }))
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    visit(3)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
+    await waitFor(() => { expect(store.list().tabs[1].status?.pullState).toBe('closed') })
+    expect(store.list().tabs[0].status?.pullState).toBe('merged')
+    expect(within(tabBar()).getByRole('img', { name: 'Pull request merged' })).toBeInTheDocument()
+    expect(within(tabBar()).getByRole('img', { name: 'Pull request closed' })).toBeInTheDocument()
+
+    asked.length = 0
+    await act(async () => { await vi.advanceTimersByTimeAsync(GITHUB_SYNC_INTERVAL_MS + TAB_CHECK_TICK_MS) })
+    await waitFor(() => { expect(asked).toContain('GET /api/reviews/2') })
+
+    expect(asked).toContain('GET /api/reviews/1')
+    expect(asked).not.toContain('POST /api/reviews/1/forge/sync')
+    expect(asked).toContain('POST /api/reviews/2/forge/sync')
+    vi.useRealTimers()
+  })
+
+  it('keeps the merged mark when a later check of the tab fails', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('down', { status: 503 }))))
+    const { store } = renderTabs()
+    visit(1)
+    visit(2)
+    act(() => { store.status(1, { counts, approved: 2, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: true, pullState: 'merged' }) })
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
+
+    expect(store.list().tabs[0].status?.pullState).toBe('merged')
+    expect(within(tabBar()).getByRole('img', { name: 'Pull request merged' })).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('checks the tabs not on screen every few minutes, asking GitHub only for pull requests', async () => {
@@ -448,13 +599,13 @@ describe('the state of a review on its tab', () => {
     visit(1)
     visit(2)
     visit(3)
-    act(() => { store.status(2, { counts, approved: 0, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false }) })
+    act(() => { store.status(2, { counts, approved: 0, total: 4, openThreads: 0, toSend: 0, newCommits: false, pullRequest: false, pullState: 'open' }) })
 
     await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
     await waitFor(() => { expect(store.list().tabs[1].status?.openThreads).toBe(2) })
 
     expect(asked.filter((call) => !call.includes('/reviews/3')).sort()).toEqual(['GET /api/reviews/1', 'GET /api/reviews/2', 'POST /api/reviews/1/forge/sync'])
-    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 1, newCommits: true, pullRequest: true })
+    expect(store.list().tabs[0].status).toEqual({ counts, approved: 2, total: 4, openThreads: 1, toSend: 1, newCommits: true, pullRequest: true, pullState: 'open' })
     expect(within(tabBar()).getAllByRole('listitem')[0]).toContainElement(screen.getByRole('img', { name: 'Needs a sync: 1 comment to send, new commits on GitHub' }))
 
     asked.length = 0
@@ -499,6 +650,34 @@ describe('the state of a review on its tab', () => {
 
       await waitFor(() => { expect(store.list().tabs[0].status?.newCommits).toBe(true) })
       expect(asked).toEqual(['GET /api/reviews/1'])
+    })
+
+    it('marks a tab merged or closed as soon as the server announces it', async () => {
+      const states: Record<number, string> = { 1: 'OPEN', 2: 'OPEN' }
+      vi.stubGlobal('fetch', vi.fn((url: string) => {
+        const id = Number(url.split('/').at(-1))
+        return Promise.resolve(Response.json({ ...detail(id), pull_request: { url: 'https://github.com/demo/demo/pull/1', state: states[id] } }))
+      }))
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+      visit(3)
+
+      states[1] = 'MERGED'
+      await send({ type: 'synced', review_id: 1, result: { changes: 0, new_commits: false, state: 'MERGED' } })
+      await waitFor(() => { expect(store.list().tabs[0].status?.pullState).toBe('merged') })
+
+      states[2] = 'CLOSED'
+      await send({ type: 'synced', review_id: 2, result: { changes: 0, new_commits: false, state: 'CLOSED' } })
+      await waitFor(() => { expect(store.list().tabs[1].status?.pullState).toBe('closed') })
+
+      expect(within(tabBar()).getByRole('img', { name: 'Pull request merged' })).toBeInTheDocument()
+      expect(within(tabBar()).getByRole('img', { name: 'Pull request closed' })).toBeInTheDocument()
+
+      states[2] = 'OPEN'
+      await send({ type: 'synced', review_id: 2, result: { changes: 0, new_commits: false, state: 'OPEN' } })
+      await waitFor(() => { expect(store.list().tabs[1].status?.pullState).toBe('open') })
+      expect(within(tabBar()).queryByRole('img', { name: 'Pull request closed' })).toBeNull()
     })
 
     it('updates the review on screen without asking GitHub again', async () => {
