@@ -173,6 +173,23 @@ def test_sync_brings_new_replies_and_resolution_and_reports_changes(api: ApiClie
     assert inline["status"] == "resolved"
 
 
+@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
+def test_sync_keeps_the_state_of_the_pull_request_on_the_review(api: ApiClient, github: GitHubSandbox, state: str) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [])
+    review = start_review(api)
+
+    github.open_pull_request({"app.py": FIRST}, state=state)
+
+    assert sync(api, review)["state"] == state
+    assert api.call("GET", f"/reviews/{review}")["pull_request"]["state"] == state
+
+    github.open_pull_request({"app.py": FIRST})
+
+    assert sync(api, review)["state"] == "OPEN"
+    assert api.call("GET", f"/reviews/{review}")["pull_request"]["state"] == "OPEN"
+
+
 def test_sync_reports_new_commits_without_fetching_them(api: ApiClient, github: GitHubSandbox) -> None:
     github.open_pull_request({"app.py": FIRST})
     set_conversation(github, [])
