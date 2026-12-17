@@ -125,6 +125,7 @@ class RemoteThread:
     resolved: bool
     comments: list[RemoteNote]
     remote_id: str = ""
+    root_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,8 +134,10 @@ class Conversation:
     pull: PullRequest
     notes: list[RemoteNote]
     threads: list[RemoteThread]
-    truncated: frozenset[NoteSource]
+    partial: frozenset[NoteSource]
     fetched_at: datetime
+    edits: list[RemoteNote] = field(default_factory=list)
+    cursor: str | None = None
 
 
 @dataclass(frozen=True)
@@ -218,7 +221,7 @@ class ForgeAdapter(Protocol):
     def create_file_comment(self, repository: str, number: int, commit_id: str, path: str, body: str) -> RemoteComment: ...
     def reply(self, repository: str, number: int, remote_id: str, body: str) -> RemoteComment: ...
     def update_comment(self, repository: str, remote_id: str, body: str) -> None: ...
-    def pull_request_conversation(self, repository: str, number: int) -> Conversation: ...
+    def pull_request_conversation(self, repository: str, number: int, cursor: str | None = None) -> Conversation: ...
     def set_thread_resolved(self, thread_id: str, resolved: bool) -> None: ...
     def file_views(self, repository: str, number: int) -> FileViews: ...
     def set_files_viewed(self, pull_id: str, paths: Sequence[str], viewed: bool) -> dict[str, str]: ...

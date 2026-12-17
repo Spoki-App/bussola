@@ -3,6 +3,9 @@ import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient, 
 import { deleteJson, getJson, postJson } from './client'
 import type {
   ApprovalRequest,
+  BulkApprovalRequest,
+  BulkApprovalResult,
+  BulkRevocationResult,
   DirectoryListing,
   EditorTheme,
   RepositoryScan,
@@ -177,6 +180,14 @@ export function useRevokeSelections(reviewId: number) {
   return useReviewMutation(reviewId, (selectionIds: string[]) =>
     Promise.all(selectionIds.map((id) => deleteJson<unknown>(`/reviews/${String(reviewId)}/row-approvals/${id}`))),
   )
+}
+
+export function useBulkApprove(reviewId: number) {
+  return useReviewMutation(reviewId, (body: BulkApprovalRequest) => postJson<BulkApprovalResult>(`/reviews/${String(reviewId)}/approvals/bulk`, body))
+}
+
+export function useBulkRevoke(reviewId: number) {
+  return useReviewMutation(reviewId, (body: BulkApprovalRequest) => postJson<BulkRevocationResult>(`/reviews/${String(reviewId)}/approvals/bulk-revoke`, body))
 }
 
 export function useFinishReview(reviewId: number) {

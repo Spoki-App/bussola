@@ -1,14 +1,22 @@
 import { useState, type CSSProperties } from 'react'
 
 import type { FileNode } from '../review/fileTree'
+import { checkState, nodeUnitIds } from '../review/unitSelection'
+import { SelectionCheckbox } from './SelectionCheckbox'
+
+export interface TreeSelection {
+  selected: ReadonlySet<number>
+  onToggle: (unitIds: number[], checked: boolean) => void
+}
 
 interface Props {
   nodes: FileNode[]
   activePath?: string
   onSelect: (path: string) => void
+  selection?: TreeSelection
 }
 
-export function FileTree({ nodes, activePath, onSelect }: Props) {
+export function FileTree({ nodes, activePath, onSelect, selection }: Props) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   if (nodes.length === 0) {
     return <p className="muted">No files.</p>
@@ -22,8 +30,8 @@ export function FileTree({ nodes, activePath, onSelect }: Props) {
   }
   return (
     <nav aria-label="Changed files">
-      <ul className="file-tree" role="tree">
-        <FileNodes nodes={nodes} depth={0} closed={closed} activePath={activePath} onToggle={toggle} onSelect={onSelect} />
+      <ul className={selection ? 'file-tree selectable' : 'file-tree'} role="tree">
+        <FileNodes nodes={nodes} depth={0} closed={closed} activePath={activePath} onToggle={toggle} onSelect={onSelect} selection={selection} />
       </ul>
     </nav>
   )
@@ -36,15 +44,26 @@ interface NodesProps {
   activePath?: string
   onToggle: (path: string) => void
   onSelect: (path: string) => void
+  selection?: TreeSelection
 }
 
-function FileNodes({ nodes, depth, closed, activePath, onToggle, onSelect }: NodesProps) {
+function NodeCheckbox({ node, selection }: { node: FileNode; selection: TreeSelection | undefined }) {
+  if (!selection) {
+    return null
+  }
+  const unitIds = nodeUnitIds(node)
+  const label = node.kind === 'file' ? `Select file ${node.group.path}` : `Select folder ${node.path}`
+  return <SelectionCheckbox state={checkState(unitIds, selection.selected)} label={label} onToggle={(checked) => { selection.onToggle(unitIds, checked) }} />
+}
+
+function FileNodes({ nodes, depth, closed, activePath, onToggle, onSelect, selection }: NodesProps) {
   const indent = { '--depth': depth } as CSSProperties
   return nodes.map((node) => {
     if (node.kind === 'file') {
       const { group } = node
       return (
         <li key={group.path} role="treeitem" aria-selected={group.path === activePath} className={`${group.complete ? 'complete' : ''}${group.path === activePath ? ' active' : ''}`}>
+          <NodeCheckbox node={node} selection={selection} />
           <button type="button" style={indent} onClick={() => { onSelect(group.path) }} title={group.path}>
             <FileIcon />
             <span className="file-name">{node.name}</span>
@@ -56,6 +75,7 @@ function FileNodes({ nodes, depth, closed, activePath, onToggle, onSelect }: Nod
     const open = !closed.has(node.path)
     return (
       <li key={node.path} role="treeitem" aria-expanded={open} className={node.complete ? 'complete' : ''}>
+        <NodeCheckbox node={node} selection={selection} />
         <button type="button" style={indent} onClick={() => { onToggle(node.path) }} title={node.path}>
           <span className="tree-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
           <FolderIcon />
@@ -64,7 +84,7 @@ function FileNodes({ nodes, depth, closed, activePath, onToggle, onSelect }: Nod
         </button>
         {open && (
           <ul role="group">
-            <FileNodes nodes={node.children} depth={depth + 1} closed={closed} activePath={activePath} onToggle={onToggle} onSelect={onSelect} />
+            <FileNodes nodes={node.children} depth={depth + 1} closed={closed} activePath={activePath} onToggle={onToggle} onSelect={onSelect} selection={selection} />
           </ul>
         )}
       </li>

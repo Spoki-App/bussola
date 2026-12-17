@@ -1,15 +1,34 @@
+from collections.abc import Collection
+from dataclasses import dataclass
+
 from bussola.errors import ForbiddenError, InvalidRequestError, NotFoundError
 from bussola.review.context import ReviewContext
-from bussola.review.keys import key_of
+from bussola.review.keys import KeyTuple, key_of
 from bussola.review.overview import approval_set
 from bussola.review.rows import ROW_APPROVABLE_KINDS, Side, side_lines
-from bussola.review.states import DONE_STATES, compute_statuses, snapshot_rows
+from bussola.review.states import DONE_STATES, UnitState, UnitStatus, compute_statuses, snapshot_rows
 from bussola.storage.models import Approval, Revision, RowApproval, UnitSnapshot, new_id, utcnow
 from bussola.units.model import UnitKind
 
 APPROVED_TEXT_LIMIT_BYTES = 1_000_000
+REVOCABLE_STATES = frozenset({UnitState.APPROVED, UnitState.PARTIAL})
 
 type LineRange = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class BulkApproval:
+    approvals: list[Approval]
+    approved_unit_ids: list[int]
+    skipped_unit_ids: list[int]
+
+
+@dataclass(frozen=True)
+class BulkRevocation:
+    approvals: list[Approval]
+    row_approvals: list[RowApproval]
+    revoked_unit_ids: list[int]
+    skipped_unit_ids: list[int]
 
 
 def approve_unit(context: ReviewContext, snapshot: UnitSnapshot) -> Approval:
@@ -55,6 +74,44 @@ def approve_rows(context: ReviewContext, snapshot: UnitSnapshot, head_range: Lin
     return context.store.approvals.add_row_approvals(rows)
 
 
+def approve_units(context: ReviewContext, revision: Revision, unit_ids: Collection[int], paths: Collection[str]) -> BulkApproval:
+    snapshots = context.store.reviews.snapshots(revision.id, texts=False)
+    targets = _bulk_targets(snapshots, unit_ids, paths)
+    statuses = compute_statuses(snapshots, approval_set(context))
+    pending = [snapshot for snapshot in targets if statuses[snapshot.id].state not in DONE_STATES]
+    approvals = context.store.approvals.add_approvals([_approval_for(context, snapshot) for snapshot in pending])
+    pending_ids = {snapshot.id for snapshot in pending}
+    return BulkApproval(approvals, [snapshot.id for snapshot in pending], [snapshot.id for snapshot in targets if snapshot.id not in pending_ids])
+
+
+def revoke_units(context: ReviewContext, revision: Revision, unit_ids: Collection[int], paths: Collection[str]) -> BulkRevocation:
+    snapshots = context.store.reviews.snapshots(revision.id, texts=False)
+    targets = _bulk_targets(snapshots, unit_ids, paths)
+    own = approval_set(context)
+    statuses = compute_statuses(snapshots, own)
+    rows_by_key = _active_rows_by_key(own.row_approvals)
+    revoked_at = utcnow()
+    approvals: dict[str, Approval] = {}
+    rows: dict[str, RowApproval] = {}
+    revoked_ids: list[int] = []
+    for snapshot in targets:
+        status = statuses[snapshot.id]
+        if status.state not in REVOCABLE_STATES:
+            continue
+        approval = _counted_approval(status)
+        unit_rows = rows_by_key.get(key_of(snapshot), [])
+        if approval is None and not unit_rows:
+            continue
+        if approval is not None:
+            approvals[approval.id] = approval
+        rows.update((row.id, row) for row in unit_rows)
+        revoked_ids.append(snapshot.id)
+    for revoked in (*approvals.values(), *rows.values()):
+        revoked.revoked_at = revoked_at
+    revoked_set = set(revoked_ids)
+    return BulkRevocation(list(approvals.values()), list(rows.values()), revoked_ids, [snapshot.id for snapshot in targets if snapshot.id not in revoked_set])
+
+
 def revoke_approval(context: ReviewContext, approval_id: str) -> Approval:
     approval = context.store.approvals.get_approval(approval_id)
     if approval is None or approval.review_id != context.review.id:
@@ -94,6 +151,32 @@ def _approval_for(context: ReviewContext, snapshot: UnitSnapshot) -> Approval:
         approved_text=text,
         revision_id=snapshot.revision_id,
     )
+
+
+def _bulk_targets(snapshots: list[UnitSnapshot], unit_ids: Collection[int], paths: Collection[str]) -> list[UnitSnapshot]:
+    known_ids = {snapshot.id for snapshot in snapshots}
+    missing_ids = sorted(set(unit_ids) - known_ids)
+    if missing_ids:
+        raise NotFoundError(f"Units not found in this revision: {', '.join(str(unit_id) for unit_id in missing_ids)}")
+    missing_paths = sorted(set(paths) - {snapshot.path for snapshot in snapshots})
+    if missing_paths:
+        raise NotFoundError(f"No changed units in {', '.join(missing_paths)}")
+    wanted_ids, wanted_paths = set(unit_ids), set(paths)
+    return [snapshot for snapshot in snapshots if snapshot.id in wanted_ids or snapshot.path in wanted_paths]
+
+
+def _counted_approval(status: UnitStatus) -> Approval | None:
+    if status.state != UnitState.APPROVED or status.approved_row_hashes:
+        return None
+    return status.approval
+
+
+def _active_rows_by_key(row_approvals: Collection[RowApproval]) -> dict[KeyTuple, list[RowApproval]]:
+    rows: dict[KeyTuple, list[RowApproval]] = {}
+    for row in row_approvals:
+        if row.revoked_at is None:
+            rows.setdefault(key_of(row), []).append(row)
+    return rows
 
 
 def _in_range(file_line: int | None, line_range: LineRange | None) -> bool:

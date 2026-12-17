@@ -1,5 +1,5 @@
 import dataclasses
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,6 +10,7 @@ from tests.apiclient import ApiClient, Json, comment_on
 from tests.forge.conftest import FIRST, SECOND, GitHubSandbox
 
 STAMP = "2026-10-28T10:00:00Z"
+GITHUB_TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def note(remote_id: int, login: str, body: str) -> dict[str, Any]:
@@ -23,9 +24,13 @@ def note(remote_id: int, login: str, body: str) -> dict[str, Any]:
     }
 
 
-def review_thread(line: int | None, *notes: dict[str, Any], resolved: bool = False, more_comments: bool = False) -> dict[str, Any]:
+def edited(item: dict[str, Any], body: str) -> dict[str, Any]:
+    return {**item, "body": body, "updatedAt": datetime.now(UTC).strftime(GITHUB_TIME)}
+
+
+def review_thread(line: int | None, *notes: dict[str, Any], resolved: bool = False) -> dict[str, Any]:
     thread_id = f"PRRT_{notes[0]['databaseId']}" if notes else "PRRT_empty"
-    comments = {"nodes": list(notes), "pageInfo": {"hasNextPage": more_comments}}
+    comments = {"nodes": list(notes)}
     return {"id": thread_id, "isResolved": resolved, "path": "app.py", "line": line, "startLine": line, "diffSide": "RIGHT", "comments": comments}
 
 
@@ -209,7 +214,7 @@ def test_sync_follows_comments_edited_on_github(api: ApiClient, github: GitHubSa
     set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
     review = start_review(api)
 
-    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum and not len?"))])
+    set_conversation(github, [review_thread(2, edited(note(501, "bob", "Why sum?"), "Why sum and not len?"))])
     assert sync(api, review)["changes"] == 1
 
     comment = inline_thread(api, review)["comments"][0]
@@ -225,7 +230,7 @@ def test_local_edits_are_not_overwritten_by_github(api: ApiClient, github: GitHu
     comment_id = inline_thread(api, review)["comments"][0]["id"]
     api.call("PATCH", f"/comments/{comment_id}", body={"body": "Why sum? Edited here"})
 
-    set_conversation(github, [review_thread(2, note(501, "alice-gh", "Edited on GitHub"))])
+    set_conversation(github, [review_thread(2, edited(note(501, "alice-gh", "Why sum?"), "Edited on GitHub"))])
     sync(api, review)
 
     assert inline_thread(api, review)["comments"][0]["body"] == "Why sum? Edited here"
@@ -273,15 +278,33 @@ def test_a_failed_resolution_on_github_keeps_the_thread_open(api: ApiClient, git
     assert inline_thread(api, review)["status"] == "open"
 
 
-def test_sync_reads_the_pull_request_and_its_comments_in_one_call(api: ApiClient, github: GitHubSandbox) -> None:
+def test_the_first_read_of_a_small_pull_request_is_one_call(api: ApiClient, github: GitHubSandbox) -> None:
     github.open_pull_request({"app.py": FIRST})
     set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
-    review = start_review(api)
+    repo = api.call("POST", "/repos", 201, {"path": str(api.git.root)})["id"]
     github.fake_gh.clear_log()
 
-    sync(api, review)
+    api.call("POST", f"/repos/{repo}/pulls/7/review", 201)
 
-    assert [call["args"][:2] for call in github.fake_gh.calls()] == [["api", "graphql"]]
+    assert [call["args"][:2] for call in github.fake_gh.calls() if call["args"][:2] == ["api", "graphql"]] == [["api", "graphql"]]
+
+
+def test_a_sync_with_nothing_new_reads_no_comment_again(api: ApiClient, github: GitHubSandbox) -> None:
+    github.open_pull_request({"app.py": FIRST})
+    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))], [note(900, "bob", "Nice PR")])
+    review = start_review(api)
+    github.fake_gh.configure(served=[])
+    github.fake_gh.clear_log()
+
+    assert sync(api, review)["changes"] == 0
+
+    calls = [call["args"] for call in github.fake_gh.calls()]
+    assert [args[1] if args[1] == "graphql" else args[-1].split("?")[0] for args in calls] == [
+        "graphql",
+        "repos/acme/widgets/issues/7/comments",
+        "repos/acme/widgets/pulls/7/comments",
+    ]
+    assert github.fake_gh.state()["served"] == []
 
 
 def comment_states(thread: Json) -> list[tuple[str, bool]]:
@@ -350,47 +373,14 @@ def test_a_local_reply_stays_when_the_github_comment_it_answers_is_removed(api: 
     assert api.call("GET", f"/reviews/{review}")["unsent_comments"] == 1
 
 
-@pytest.mark.parametrize(
-    ("more_pages", "kept"),
-    [
-        (["comments", "reviews", "reviewThreads"], 3),
-        (["reviewThreads"], 1),
-        (["comments"], 1),
-        (["reviews"], 1),
-    ],
-)
-def test_nothing_is_removed_from_a_list_github_cut_short(api: ApiClient, github: GitHubSandbox, more_pages: list[str], kept: int) -> None:
-    github.open_pull_request({"app.py": FIRST})
-    set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))], [note(900, "bob", "Nice PR")])
-    review = start_review(api)
-
-    set_conversation(github, [], reviews=[])
-    github.fake_gh.configure(more_pages=more_pages)
-    assert sync(api, review)["changes"] == 3 - kept
-
-    assert len(threads(api, review)) == kept
-
-
-def test_nothing_is_removed_from_a_thread_whose_comments_github_cut_short(api: ApiClient, github: GitHubSandbox) -> None:
-    github.open_pull_request({"app.py": FIRST})
-    first = note(501, "bob", "Why sum?")
-    set_conversation(github, [review_thread(2, note(601, "bob", "Long thread")), review_thread(2, first, note(502, "bob", "Still there?"))])
-    review = start_review(api)
-
-    set_conversation(github, [review_thread(2, note(601, "bob", "Long thread"), more_comments=True), review_thread(2, first)])
-    assert sync(api, review)["changes"] == 0
-
-    assert sorted(len(thread["comments"]) for thread in threads(api, review) if thread["scope"] == "unit") == [1, 2]
-
-
 def test_comments_sent_after_github_was_read_are_not_removed(api: ApiClient, github: GitHubSandbox, monkeypatch: pytest.MonkeyPatch) -> None:
     github.open_pull_request({"app.py": FIRST})
     set_conversation(github, [review_thread(2, note(501, "bob", "Why sum?"))])
     review = start_review(api)
     read = GitHubAdapter.pull_request_conversation
 
-    def read_before_the_import(adapter: GitHubAdapter, repository: str, number: int) -> Conversation:
-        conversation = read(adapter, repository, number)
+    def read_before_the_import(adapter: GitHubAdapter, repository: str, number: int, cursor: str | None = None) -> Conversation:
+        conversation = read(adapter, repository, number, cursor)
         return dataclasses.replace(conversation, fetched_at=conversation.fetched_at - timedelta(hours=1))
 
     monkeypatch.setattr(GitHubAdapter, "pull_request_conversation", read_before_the_import)

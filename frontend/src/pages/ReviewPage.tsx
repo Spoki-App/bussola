@@ -10,6 +10,7 @@ import type { DiffRow, MergeResult, ReviewDetail, ReviewSubmitResult, SyncResult
 import { AiChat } from '../components/AiChat'
 import { AiReview } from '../components/AiReview'
 import { CourseStrip, ErrorNote } from '../components/Badges'
+import { BulkActionBar } from '../components/BulkActionBar'
 import { CommentChecks } from '../components/CommentChecks'
 import { CopyLinkButton } from '../components/CopyLinkButton'
 import { DiffLayoutSwitch } from '../components/DiffLayoutPanel'
@@ -63,6 +64,10 @@ import { useViewType } from '../hooks/useDiffLayout'
 import { FILTER_LABELS, STATE_LABELS, STATE_ORDER, clampIndex, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, shortSha } from '../review/logic'
 import { plural } from '../review/text'
 import { Segmented } from '../components/Segmented'
+import { SelectionCheckbox } from '../components/SelectionCheckbox'
+import { useBulkActions } from '../hooks/useBulkActions'
+import { useEscapeKey } from '../hooks/useEscapeKey'
+import { NO_UNITS_SELECTED, checkState, clickUnit, selectedIn, unitIdsOf, withUnits, type CheckState, type UnitSelection } from '../review/unitSelection'
 
 export interface ReviewExtensions {
   onComment?: (target: CommentTarget) => void
@@ -414,6 +419,39 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
   const focusedIndex = focusedPosition(unitList, focusedId)
   const focusedUnit = focusedIndex < 0 ? undefined : unitList[focusedIndex]
 
+  const [unitSelection, setUnitSelection] = useState<UnitSelection>(NO_UNITS_SELECTED)
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null)
+  const unitsRevision = units.data && !units.isPlaceholderData ? revisionId : undefined
+  const [selectionRevision, setSelectionRevision] = useState(unitsRevision)
+  if (unitsRevision !== undefined && unitsRevision !== selectionRevision) {
+    setSelectionRevision(unitsRevision)
+    if (selectionRevision !== undefined && unitSelection.ids.size > 0) {
+      setUnitSelection(NO_UNITS_SELECTED)
+      setBulkNotice('A new revision arrived, so the selection was cleared.')
+    }
+  }
+  const selectedUnits = useMemo(() => selectedIn(unitList, unitSelection), [unitList, unitSelection])
+  const unitOrder = useRef<readonly number[]>([])
+  useEffect(() => {
+    unitOrder.current = unitList.map((unit) => unit.id)
+  })
+  const selectUnit = useCallback((unitId: number, checked: boolean, extend: boolean) => {
+    setBulkNotice(null)
+    setUnitSelection((current) => clickUnit(current, unitOrder.current, unitId, checked, extend))
+  }, [])
+  const selectUnits = useCallback((unitIds: readonly number[], checked: boolean) => {
+    setBulkNotice(null)
+    setUnitSelection((current) => withUnits(current, unitIds, checked))
+  }, [])
+  const clearSelection = useCallback(() => {
+    setUnitSelection(NO_UNITS_SELECTED)
+  }, [])
+  const bulk = useBulkActions(reviewId, selectedUnits, (message) => {
+    setUnitSelection(NO_UNITS_SELECTED)
+    setBulkNotice(message)
+  })
+  useEscapeKey(selectedUnits.length > 0 && !panelExpanded ? clearSelection : null)
+
   useKeyboardShortcuts(panelExpanded ? { t: collapsePanel } : {
     j: () => { focus(focusedIndex + 1) },
     k: () => { focus(focusedIndex - 1) },
@@ -423,7 +461,14 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
         focus(next)
       }
     },
-    a: () => { if (focusedUnit) actions.current.get(focusedUnit.id)?.toggleApproval() },
+    a: () => {
+      if (selectedUnits.length > 0) {
+        bulk.approve()
+      } else if (focusedUnit) {
+        actions.current.get(focusedUnit.id)?.toggleApproval()
+      }
+    },
+    x: () => { if (focusedUnit) selectUnit(focusedUnit.id, !unitSelection.ids.has(focusedUnit.id), false) },
     c: () => { if (focusedUnit) actions.current.get(focusedUnit.id)?.comment() },
     t: () => { if (sidePanel) togglePanel() },
   })
@@ -488,7 +533,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
           </div>
           {filesHidden && unitControls}
           <div className="summary-row">
-            <p className="shortcuts muted">j / k move, n next to review, a approve or revoke, c comment, r sync, t show or hide the conversation, [ / ] previous or next tab. Click a line number to comment, compare or ask the AI; drag over line numbers or shift-click another to select several lines. Cmd or Ctrl+click a name to go to its definition or list its usages.</p>
+            <p className="shortcuts muted">j / k move, n next to review, a approve or revoke (approve the selected units when some are selected), x select, Esc clear the selection, c comment, r sync, t show or hide the conversation, [ / ] previous or next tab. Click a line number to comment, compare or ask the AI; drag over line numbers or shift-click another to select several lines. Cmd or Ctrl+click a name to go to its definition or list its usages.</p>
             <div className="summary-actions">
               <RateImpact repoId={data.repo_id} rating={rating} />
               <AiReview reviewId={reviewId} repoId={data.repo_id} review={aiReview} onShowLine={navigation.show} />
@@ -510,7 +555,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
                     <>
                       {unitControls}
                       <div id="file-tree">
-                        <FileTree nodes={fileTree} activePath={focusedUnit?.path} onSelect={(path) => { scrollToElement(`file-${path}`) }} />
+                        <FileTree nodes={fileTree} activePath={focusedUnit?.path} onSelect={(path) => { scrollToElement(`file-${path}`) }} selection={{ selected: unitSelection.ids, onToggle: selectUnits }} />
                       </div>
                     </>
                   )}
@@ -520,7 +565,15 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
                   {units.data && unitList.length === 0 && <p className="muted">{emptyMessage(filter, deferredQuery, impactFilter, units.data.length)}</p>}
                   {groups.map((group) => (
                     <section key={group.path} id={`file-${group.path}`} className="file-section">
-                      <FileHeader reviewId={reviewId} path={group.path} oldPath={group.oldPath} complete={group.complete} actions={extensions.fileActions?.(group.path)} />
+                      <FileHeader
+                        reviewId={reviewId}
+                        path={group.path}
+                        oldPath={group.oldPath}
+                        complete={group.complete}
+                        actions={extensions.fileActions?.(group.path)}
+                        selectState={checkState(unitIdsOf(group.units), unitSelection.ids)}
+                        onSelect={(checked) => { selectUnits(unitIdsOf(group.units), checked) }}
+                      />
                       <UnitTree
                         nodes={group.tree}
                         module={group.units.at(0)?.module ?? null}
@@ -531,6 +584,8 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
                             repoId={data.repo_id}
                             unit={unit}
                             focused={focusedUnit?.id === unit.id}
+                            selected={unitSelection.ids.has(unit.id)}
+                            onSelect={selectUnit}
                             onFocus={focusUnit}
                             register={register}
                             onComment={extensions.onComment}
@@ -548,6 +603,7 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
                       />
                     </section>
                   ))}
+                  <BulkActionBar count={selectedUnits.length} actions={bulk} notice={bulkNotice} onClear={clearSelection} onDismiss={() => { setBulkNotice(null) }} />
                 </main>
                 {sidePanel && (
                   <aside ref={panelColumnRef} className={panelExpanded ? 'side-panel expanded' : 'side-panel'} aria-label={sidePanel.label}>
@@ -643,11 +699,13 @@ interface FileHeaderProps {
   oldPath: string | null
   complete: boolean
   actions?: ReactNode
+  selectState: CheckState
+  onSelect: (checked: boolean) => void
 }
 
 const FILE_HEADER_HEIGHT = '--file-header-height'
 
-function FileHeader({ reviewId, path, oldPath, complete, actions }: FileHeaderProps) {
+function FileHeader({ reviewId, path, oldPath, complete, actions, selectState, onSelect }: FileHeaderProps) {
   const approve = useApprove(reviewId)
   const header = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -664,6 +722,7 @@ function FileHeader({ reviewId, path, oldPath, complete, actions }: FileHeaderPr
   }, [])
   return (
     <div ref={header} className="file-header">
+      <SelectionCheckbox state={selectState} label={`Select the units of ${path}`} onToggle={onSelect} />
       <h2>
         {oldPath && <span className="muted">{`${oldPath} → `}</span>}
         {path}

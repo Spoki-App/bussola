@@ -21,6 +21,7 @@ MAX_CALL_ID_LENGTH = 100
 MAX_PASTED_CHARACTERS = 200_000
 MAX_CHAT_MESSAGE_CHARACTERS = 20_000
 MAX_CHAT_SNIPPETS = 10
+MAX_BULK_TARGETS = 10_000
 
 LineRangeIn = Annotated[tuple[int, int], Field(description="Inclusive file line range")]
 
@@ -247,6 +248,31 @@ class RowApprovalOut(BaseModel):
 class ApprovalResultOut(BaseModel):
     approvals: list[ApprovalOut]
     row_approvals: list[RowApprovalOut]
+
+
+class BulkApprovalIn(BaseModel):
+    revision_id: int | None = None
+    unit_ids: list[int] = Field(default=[], max_length=MAX_BULK_TARGETS)
+    paths: list[str] = Field(default=[], max_length=MAX_BULK_TARGETS)
+
+    @model_validator(mode="after")
+    def check_targets(self) -> "BulkApprovalIn":
+        if not self.unit_ids and not self.paths:
+            raise ValueError("Give at least one unit_id or path")
+        return self
+
+
+class BulkApprovalOut(BaseModel):
+    approvals: list[ApprovalOut]
+    approved_unit_ids: list[int]
+    skipped_unit_ids: list[int]
+
+
+class BulkRevocationOut(BaseModel):
+    approvals: list[ApprovalOut]
+    row_approvals: list[RowApprovalOut]
+    revoked_unit_ids: list[int]
+    skipped_unit_ids: list[int]
 
 
 class SessionOut(BaseModel):
