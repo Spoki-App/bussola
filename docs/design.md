@@ -65,6 +65,20 @@ POST   /reviews/{review_id}/approvals          {unit_id, head_range?: [start, en
 DELETE /reviews/{review_id}/row-approvals/{selection_id}
 ```
 
+### Bulk approval and revocation
+
+Selected units and whole files are approved or revoked in one request and one transaction: if any unit id is not in the revision, or a path has no changed units there, nothing changes. `revision_id` defaults to the latest revision, and unit ids of another revision are refused, so a stale page cannot act on units it no longer shows.
+
+- **Approve** adds an approval for every target unit whose state is not `approved` or `approved (moved)`, the same rule as approving a file. A `removed` unit is approved, which confirms its removal. A moved unit keeps its moved approval: approving it under its new name stays a single-unit action.
+- **Revoke** looks only at the current reviewer's approvals. For every target unit that is `approved` or `partial`, it revokes the whole-unit approval that matches the unit's current head hash and every active row approval with the unit's key, so it needs no diff. A `changed` unit keeps its approval of the earlier version, which its approved-to-current diff starts from, and a moved unit keeps the approval it borrows from its old key.
+
+Both answers list the unit ids acted on and the ones skipped.
+
+```
+POST /reviews/{review_id}/approvals/bulk           {revision_id?, unit_ids?: [id], paths?: [path]}
+POST /reviews/{review_id}/approvals/bulk-revoke    {revision_id?, unit_ids?: [id], paths?: [path]}
+```
+
 ## Threads
 
 A thread has a scope: `review` (the whole review), `file` or `unit`. As on GitHub, only `file` and `unit` threads can be resolved and count as open: a `review` thread is part of the conversation, like a pull request comment or a review summary, and resolving it is refused. A unit thread stores its unit key, side, first line offset inside the unit, the selected lines and three lines of context on each side.
