@@ -1734,6 +1734,22 @@ button.side-panel-expand:hover:not(:disabled) {
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
+  opacity: 0;
+}
+
+.select-box:checked,
+.select-box:indeterminate,
+.select-box:focus-visible,
+.unit-card:hover > .unit-header .select-box,
+.file-header:hover > .select-box,
+.file-tree li:hover:not(:has(li:hover)) > .select-box {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .select-box {
+    opacity: 1;
+  }
 }
 
 .file-tree.selectable li {
