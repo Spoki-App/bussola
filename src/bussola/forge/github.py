@@ -33,8 +33,10 @@ from bussola.forge.base import (
     PullSignal,
     RateLimitError,
     RemoteComment,
+    ReviewEvent,
     ReviewSubmission,
     SubmittedReview,
+    UnknownOutcomeError,
 )
 from bussola.forge.event_listener import EventListener
 from bussola.forge.github_conversation import (
@@ -59,6 +61,10 @@ from bussola.forge.rate_limits import (
 GH = "gh"
 PROVIDER = "github"
 GH_TIMEOUT_SECONDS = 60
+UNREADABLE_REPLY = re.compile(r"unexpected end of JSON input|invalid character .+ (?:looking for|after|in) ")
+BAD_REQUEST = 400
+SERVER_ERROR = 500
+REVIEW_STATES = {ReviewEvent.COMMENT: "COMMENTED", ReviewEvent.APPROVE: "APPROVED", ReviewEvent.REQUEST_CHANGES: "CHANGES_REQUESTED"}
 GH_ENV = {"GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "1"}
 PR_FIELDS = "number,title,url,headRefOid,headRefName,baseRefName,author,state,isDraft,body"
 PR_LIST_LIMIT = 100
@@ -250,7 +256,10 @@ class GitHubAdapter:
             "event": submission.event.value,
         }
         endpoint = f"repos/{_repo(repository)}/pulls/{number}/reviews"
-        review = self._write(["api", "--method", "POST", endpoint, "--input", "-"], payload, created=max(len(submission.comments), 1))
+        try:
+            review = self._write(["api", "--method", "POST", endpoint, "--input", "-"], payload, created=max(len(submission.comments), 1))
+        except UnknownOutcomeError as error:
+            review = self._created_review(endpoint, submission, error)
         review_id = f"{REVIEW_PREFIX}{review['id']}" if "id" in review else None
         if not submission.comments:
             return SubmittedReview(review.get("html_url"), [], review_id)
@@ -259,6 +268,17 @@ class GitHubAdapter:
         except ForgeError:
             comments = []
         return SubmittedReview(review.get("html_url"), _match_comments(submission, comments), review_id)
+
+    def _created_review(self, endpoint: str, submission: ReviewSubmission, failure: UnknownOutcomeError) -> JsonObject:
+        reason = str(failure).rstrip(".")
+        try:
+            viewer = self.viewer()
+            own = [item for item in self._paginated(endpoint) if _login(item.get("user")) == viewer]
+            if own and _is_submission(own[-1], submission) and _same_comments(submission, self._paginated(f"{endpoint}/{own[-1]['id']}/comments")):
+                return own[-1]
+        except ForgeError as error:
+            raise ForgeError(f"{reason}. Bussola could not check if the review was created: look at the pull request before sending it again.") from error
+        raise ForgeError(f"{reason}. The review is not on the pull request: send it again.") from failure
 
     def create_file_comment(self, repository: str, number: int, commit_id: str, path: str, body: str) -> RemoteComment:
         payload = {"body": body, "commit_id": commit_id, "path": path, "subject_type": "file"}
@@ -397,9 +417,9 @@ class GitHubAdapter:
                 response = parse_response(result.stdout, message)
                 if result.returncode == 0:
                     self._next_write_at = self.clock.monotonic() + with_jitter(SECONDS_PER_CREATED_ITEM * created, self.clock)
-                    return _decode(response.body, args)
+                    return _decode_written(response.body, args)
                 if not is_rate_limited(response, message):
-                    raise ForgeError(message or f"gh {args[0]} failed")
+                    raise _failure(args, message, response.status)
                 delay = with_jitter(retry_delay(response.headers, attempt, self.clock.time()), self.clock)
                 if attempt == RATE_LIMIT_RETRIES or delay > MAX_RATE_LIMIT_WAIT_SECONDS:
                     self._blocked_until = self.clock.monotonic() + delay
@@ -424,10 +444,31 @@ class GitHubAdapter:
                 [executable, *args], input=stdin, capture_output=True, check=False, timeout=GH_TIMEOUT_SECONDS, env={**os.environ, **GH_ENV}
             )
         except subprocess.TimeoutExpired as error:
-            raise ForgeError("gh did not answer in time") from error
+            raise UnknownOutcomeError("gh did not answer in time") from error
         if check and result.returncode != 0:
-            raise ForgeError(result.stderr.decode(errors="replace").strip() or f"gh {args[0]} failed")
+            raise _failure(args, result.stderr.decode(errors="replace").strip())
         return result
+
+
+def _failure(args: list[str], message: str, status: int | None = None) -> ForgeError:
+    unreadable = UNREADABLE_REPLY.search(message) is not None
+    if unreadable:
+        answer = f"answered HTTP {status} with" if status is not None else "sent"
+        message = f"GitHub {answer} an empty or unreadable reply."
+    refused = status is not None and BAD_REQUEST <= status < SERVER_ERROR
+    if not refused and (unreadable or (status is not None and status >= SERVER_ERROR)):
+        return UnknownOutcomeError(message)
+    return ForgeError(message or f"gh {args[0]} failed")
+
+
+def _decode_written(output: bytes, args: list[str]) -> JsonObject:
+    try:
+        written: JsonObject | None = _decode(output, args)
+    except ForgeError as error:
+        raise UnknownOutcomeError(str(error)) from error
+    if written is None:
+        raise UnknownOutcomeError("GitHub sent an empty or unreadable reply.")
+    return written
 
 
 def _decode(output: bytes, args: list[str]) -> Any:
@@ -541,6 +582,23 @@ def _inline_payload(item: InlineComment) -> JsonObject:
     if item.start_line is not None and item.start_line != item.line:
         payload.update(start_line=item.start_line, start_side=item.side.value)
     return payload
+
+
+def _is_submission(review: JsonObject, submission: ReviewSubmission) -> bool:
+    return (
+        review.get("state") == REVIEW_STATES[submission.event]
+        and review.get("commit_id") == submission.commit_id
+        and _normalized(review.get("body")) == _normalized(submission.body)
+    )
+
+
+def _same_comments(submission: ReviewSubmission, remote: list[JsonObject]) -> bool:
+    sent = sorted((item.path, _normalized(item.body)) for item in submission.comments)
+    return sent == sorted((str(item.get("path")), _normalized(item.get("body"))) for item in remote)
+
+
+def _normalized(body: str | None) -> str:
+    return (body or "").replace("\r\n", "\n").strip()
 
 
 def _match_comments(submission: ReviewSubmission, remote: list[JsonObject]) -> list[RemoteComment]:
