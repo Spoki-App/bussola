@@ -4,7 +4,7 @@ import type { AutoReceiveStatus } from '../hooks/useAutoReceive'
 import { formatTime } from '../review/dates'
 import { plural } from '../review/text'
 
-const SYNC_TITLE = `Auto-sync is on: comments, replies, edits and resolved threads are synced with GitHub every ${String(GITHUB_SYNC_INTERVAL_MS / 60000)} minutes while this page is open, and when you come back to it. New commits are brought in as a new revision without sending your comments or marking files as viewed. Turn it off with the Auto-sync switch next to Sync.`
+const SYNC_TITLE = `Auto-sync is on: comments, replies, edits and resolved threads are synced with GitHub every ${String(GITHUB_SYNC_INTERVAL_MS / 60000)} minutes while this page is open, also when its tab or window is in the background, and when you come back to it. New commits are brought in as a new revision, also in the background, without sending your comments or marking files as viewed. Turn it off with the Auto-sync switch next to Sync.`
 
 const OFF_TITLE = 'Auto-sync is off for this pull request: bussola does not contact GitHub by itself for it. Sync (r) brings in the new commits and comments and sends yours. Turn it on with the Auto-sync switch next to Sync.'
 

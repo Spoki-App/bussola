@@ -97,7 +97,7 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
     const controller = new AbortController()
     let running = false
     const run = async () => {
-      if (running || document.hidden) {
+      if (running) {
         return
       }
       running = true
@@ -117,13 +117,10 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       }
       running = false
     }
-    const tick = () => { void run() }
-    const timer = setInterval(tick, TAB_CHECK_TICK_MS)
-    document.addEventListener('visibilitychange', tick)
+    const timer = setInterval(() => { void run() }, TAB_CHECK_TICK_MS)
     return () => {
       controller.abort()
       clearInterval(timer)
-      document.removeEventListener('visibilitychange', tick)
     }
   }, [enabled, schedule, store])
 }

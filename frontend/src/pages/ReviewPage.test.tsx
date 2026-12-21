@@ -266,19 +266,15 @@ describe('ReviewPage auto-sync', () => {
     expect(await screen.findByText(/^Auto-sync brought in the new commits/)).toBeInTheDocument()
   })
 
-  it('waits while the window is hidden and goes on when it is shown again', async () => {
+  it('brings in new commits while the window is hidden', async () => {
     hidden = true
     const server = stubAutoServer()
     renderPage()
 
-    expect(await screen.findByText(/New commits were pushed to this pull request/)).toBeInTheDocument()
+    expect(await screen.findByText(/Auto-sync brought in the new commits/)).toBeInTheDocument()
     await flush()
-    expect(server.count(REFRESH)).toBe(0)
-
-    hidden = false
-    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-
-    await waitFor(() => { expect(server.count(REFRESH)).toBe(1) })
+    expect(server.count(REFRESH)).toBe(1)
+    expect(server.calls).not.toContain('POST /api/reviews/3/sync')
   })
 
   it('waits for the comment being written or the dialog open, then brings the commits in', async () => {

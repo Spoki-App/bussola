@@ -29,7 +29,7 @@ describe('GitHubSyncStatus', () => {
   it('syncs the conversation when shown and says when it last did', async () => {
     const fetchMock = renderStatus({ changes: 0, new_commits: false, state: 'OPEN' })
 
-    expect(await screen.findByText(/^Comments synced with GitHub at/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Comments synced with GitHub at/)).toHaveAttribute('title', expect.stringContaining('also when its tab or window is in the background'))
     expect(fetchMock).toHaveBeenCalledWith('/api/reviews/3/forge/sync', expect.objectContaining({ method: 'POST' }))
     expect(screen.queryByText(/New commits/)).not.toBeInTheDocument()
     expect(screen.queryByText(/only when you press Sync/)).not.toBeInTheDocument()

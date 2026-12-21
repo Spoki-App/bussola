@@ -707,6 +707,31 @@ describe('the state of a review on its tab', () => {
     vi.useRealTimers()
   })
 
+  it('keeps checking the tabs not on screen while the document is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(Response.json(url.endsWith('/forge/sync') ? { changes: 0, new_commits: false, state: 'OPEN' } : { counts, approved: 2, total: 4, open_threads: 0, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1' } })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    renderTabs()
+    visit(1)
+    visit(2)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    const syncsOfTabOne = () => fetchMock.mock.calls.filter(([url]) => url === '/api/reviews/1/forge/sync').length
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_CHECK_TICK_MS) })
+    expect(syncsOfTabOne()).toBe(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(GITHUB_SYNC_INTERVAL_MS) })
+    expect(syncsOfTabOne()).toBe(2)
+
+    visibility.mockRestore()
+    hidden.mockRestore()
+    vi.useRealTimers()
+  })
+
   describe('with the events of GitHub', () => {
     const detail = (id: number) => ({ id, counts, approved: 2, total: 4, open_threads: id, unsent_comments: 0, pull_request: { url: 'https://github.com/demo/demo/pull/1' } })
     let asked: string[]
