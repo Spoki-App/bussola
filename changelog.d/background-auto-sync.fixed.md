@@ -1,1 +1,1 @@
-- **Auto-sync** keeps syncing the comments of an open pull request with GitHub every three minutes while the browser tab is in the background. It used to stop until you came back to the tab.
+- **Auto-sync** keeps running while the browser tab or the window of bussola is in the background: the comments of an open pull request are synced with GitHub every three minutes, and the tabs not on screen are checked as when the window is in view. Both used to stop until you came back to bussola. New commits are still brought in only once you are back.
