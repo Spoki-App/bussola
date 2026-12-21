@@ -86,6 +86,7 @@ export function useGitHubSync(reviewId: number, headSha: string | undefined) {
     },
     enabled: auto && headSha !== undefined,
     refetchInterval: (query) => githubSyncInterval(auto, query.state.data?.state),
+    refetchIntervalInBackground: true,
     staleTime: GITHUB_SYNC_STALE_MS,
     retry: false,
   })

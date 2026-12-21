@@ -1,0 +1,1 @@
+- **Auto-sync** keeps syncing the comments of an open pull request with GitHub every three minutes while the browser tab is in the background. It used to stop until you came back to the tab.
