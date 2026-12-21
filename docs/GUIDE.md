@@ -263,7 +263,6 @@ While it is on and the review is open in a window, it keeps the review up to dat
 It waits, and goes on by itself afterwards:
 
 - while you write a comment or a reply, edit one, have lines picked for a new comment or a range kept for **Compare with...**, or have a dialog open, such as **Submit review**, **Merge** or a comparison; the header says it is waiting;
-- while the window is hidden, and brings the new commits in when you come back to it;
 - while **Sync** or **Get new commits without sending** is running, which brings the commits in anyway.
 
 It stops for a pull request that was merged or closed. When the new commits cannot be brought in (GitHub or the remote cannot be reached, or a rate limit), the header says why and it tries again after a minute, then two, four and so on up to thirty minutes. When the same review is open in several windows, only one of them brings the commits in and the others follow it.

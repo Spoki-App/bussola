@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
 import { describeError } from '../api/client'
 import { OPEN_PULL_REQUEST, refreshReceived, useReceive } from '../api/forge'
@@ -23,15 +23,6 @@ interface Options {
   onReceived: (result: RefreshResult) => void
 }
 
-function subscribeVisibility(listener: () => void): () => void {
-  document.addEventListener('visibilitychange', listener)
-  return () => { document.removeEventListener('visibilitychange', listener) }
-}
-
-export function useDocumentVisible(): boolean {
-  return useSyncExternalStore(subscribeVisibility, () => !document.hidden)
-}
-
 export function wantsAutoReceive(enabled: boolean, review: ReviewDetail, conversation: ConversationSync | undefined): boolean {
   return (
     enabled &&
@@ -47,13 +38,12 @@ export function useAutoReceive({ review, conversation, manualBusy, onReceived }:
   const client = useQueryClient()
   const enabled = useAutoSync(reviewId)
   const held = useAutoSyncHeld()
-  const visible = useDocumentVisible()
   const receive = useReceive(reviewId)
   const [failure, setFailure] = useState<{ headSha: string; error: string } | null>(null)
   const [retries, setRetries] = useState(0)
   const headSha = review.latest_revision?.head_sha
   const wanted = wantsAutoReceive(enabled, review, conversation)
-  const blocked = !visible || held || manualBusy || receive.isPending
+  const blocked = held || manualBusy || receive.isPending
   const received = useEffectEvent(onReceived)
 
   useEffect(
