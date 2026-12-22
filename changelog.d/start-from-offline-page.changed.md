@@ -1,0 +1,1 @@
+- **bussola is not running:** the page shown while the server is down starts with a **Start bussola** button, which starts bussola from a `bussola://` link and opens the page you were on again. If the button does nothing, run `bussola install-handler` once. Opening the pull request link again and `bussola serve` are still listed below it.
