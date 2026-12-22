@@ -682,6 +682,9 @@ function emptyMessage(filter: UnitFilter, query: string, impactFilter: ImpactFil
   if (total > 0) {
     return impactFilter === 'all' || query.trim() ? `No units match "${query.trim()}".` : 'No units have this impact.'
   }
+  if (filter === 'changed') {
+    return 'None of the units you approved changed since.'
+  }
   return filter === 'all' ? 'No changes between the branches.' : 'Nothing to review here.'
 }
 

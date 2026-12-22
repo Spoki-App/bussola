@@ -16,6 +16,7 @@ export const FILTER_LABELS: Record<UnitFilter, string> = {
   all: 'All',
   todo: 'To review',
   since_last: 'Since my last review',
+  changed: 'Changed since approval',
 }
 
 const UNIT_FILTER_KEY = 'bussola.unitFilter'

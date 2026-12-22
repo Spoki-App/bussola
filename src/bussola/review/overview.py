@@ -14,6 +14,7 @@ class UnitFilter(StrEnum):
     ALL = "all"
     TODO = "todo"
     SINCE_LAST = "since_last"
+    CHANGED = "changed"
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,8 @@ def unit_views(context: ReviewContext, revision: Revision, unit_filter: UnitFilt
     if unit_filter == UnitFilter.SINCE_LAST:
         seen = seen_at_last_session(context)
         return [view for view in views if view.status.is_todo and (key_of(view.snapshot), view.snapshot.head_hash) not in seen]
+    if unit_filter == UnitFilter.CHANGED:
+        return [view for view in views if view.status.state == UnitState.CHANGED]
     return views
 
 
