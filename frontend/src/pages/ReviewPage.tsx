@@ -119,6 +119,13 @@ function syncLabel(review: ReviewDetail, pending: boolean): string {
   return review.pull_request && review.unsent_comments > 0 ? `Sync \u00b7 ${String(review.unsent_comments)} to send` : 'Sync'
 }
 
+function mergedMessage(result: MergeResult): string {
+  if (result.enqueued) {
+    return 'Pull request added to the merge queue. GitHub merges it once the queue checks pass.'
+  }
+  return result.branch_deleted ? 'Pull request merged and its branch deleted.' : 'Pull request merged.'
+}
+
 function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewDetail; commentChecks: CommentChecksState; shortcutsOff: boolean }) {
   const isPullRequest = review.pull_request !== null
   const makeLink = reviewLinkMaker(review.pull_request?.url)
@@ -254,7 +261,7 @@ function ReviewHeader({ review, commentChecks, shortcutsOff }: { review: ReviewD
       {merging && <MergeDialog reviewId={review.id} onMerged={setMerged} onClose={() => { setMerging(false) }} />}
       {merged && (
         <PublishSummary
-          message={merged.branch_deleted ? 'Pull request merged and its branch deleted.' : 'Pull request merged.'}
+          message={mergedMessage(merged)}
           published={null}
           problems={merged.branch_error ? [merged.branch_error] : []}
         />

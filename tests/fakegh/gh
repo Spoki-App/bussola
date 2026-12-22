@@ -15,6 +15,24 @@ COMMENTS = re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+/comments$")
 REPLIES = re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+/comments/(\d+)/replies$")
 EDIT = re.compile(r"^repos/[^/]+/[^/]+/pulls/comments/(\d+)$")
 MERGE = re.compile(r"^repos/[^/]+/[^/]+/pulls/(\d+)/merge$")
+MERGE_ASYNC = re.compile(r"^repos/[^/]+/[^/]+/pulls/(\d+)/merge-async$")
+MERGE_ASYNC_POLL = re.compile(r"^repos/[^/]+/[^/]+/pulls/(\d+)/merge-async/([^/]+)$")
+PULL = re.compile(r"^repos/[^/]+/[^/]+/pulls/(\d+)$")
+STACKED_MERGE_REFUSAL = "gh: Merging stacked PRs via this endpoint is not supported. Use the asynchronous merge endpoint instead. (HTTP 403)"
+ASYNC_MERGE_RESPONSES = {
+    "pending": ("202 Accepted", {"status": "pending", "details": {"message": "Merge request enqueued.", "uuid": "merge-uuid-1"}}),
+    "merged": ("200 OK", {"status": "merged", "details": {"message": "Pull request merged.", "sha": "f" * 40}}),
+    "enqueued": ("200 OK", {"status": "enqueued", "details": {"message": "Pull request added to the merge queue."}}),
+    "conflict": ("409 Conflict", {"status": "pending", "details": {"message": "A merge request already exists.", "uuid": "merge-uuid-existing"}}),
+    "failed": ("400 Bad Request", {"status": "failed", "details": {"message": "Pull request is in draft state."}}),
+    "unavailable": ("404 Not Found", {"message": "Not Found"}),
+}
+ASYNC_MERGE_POLLS = {
+    "pending": {"status": "pending", "details": {"message": "Merge in progress.", "uuid": "merge-uuid-1"}},
+    "merged": {"status": "merged", "details": {"message": "Pull request merged.", "sha": "f" * 40}},
+    "enqueued": {"status": "enqueued", "details": {"message": "Pull request added to the merge queue."}},
+    "failed": {"status": "failed", "details": {"message": "Required status check \"ci\" is failing."}},
+}
 BRANCH = re.compile(r"^repos/([^/]+/[^/]+)/git/refs/heads/(.+)$")
 MERGE_SETTINGS = {
     "nameWithOwner": "acme/widgets",
@@ -97,6 +115,13 @@ def api(args, state, payload):
         return {"id": int(EDIT.match(endpoint)[1]), **payload}
     if match := MERGE.match(endpoint):
         return merge(state, int(match[1]), payload)
+    if match := MERGE_ASYNC.match(endpoint):
+        return merge_async(args, state, int(match[1]), payload)
+    if match := MERGE_ASYNC_POLL.match(endpoint):
+        return poll_merge_async(state, int(match[1]), match[2])
+    if match := PULL.match(endpoint):
+        pull = next(pr for pr in state["prs"] if pr["number"] == int(match[1]))
+        return {**pull, "stack": {"number": 1, "size": 2} if state.get("stacked") else None}
     if match := BRANCH.match(endpoint):
         state.setdefault("deleted_branches", []).append(f"{match[1]}:{match[2]}")
         return None
@@ -122,11 +147,41 @@ def merge(state, number, payload):
     pull = next(pr for pr in state["prs"] if pr["number"] == number)
     if state.get("merge_error"):
         fail(state["merge_error"])
+    if state.get("stacked"):
+        fail(STACKED_MERGE_REFUSAL)
     if payload["sha"] != pull["headRefOid"]:
         fail("Head branch was modified. Review and try the merge again. (HTTP 409)")
     pull["state"] = "MERGED"
     state["merged"] = payload
     return {"sha": "f" * 40, "merged": True, "message": "Pull Request successfully merged"}
+
+
+def finish_async_merge(state, number, status):
+    if status == "merged":
+        next(pr for pr in state["prs"] if pr["number"] == number)["state"] = "MERGED"
+
+
+def merge_async(args, state, number, payload):
+    if "X-GitHub-Api-Version: 2026-03-10" not in args:
+        fail("gh: missing API version (HTTP 400)")
+    state["async_merge_request"] = payload
+    status, body = ASYNC_MERGE_RESPONSES[state.get("async_merge", "pending")]
+    finish_async_merge(state, number, body.get("status"))
+    if status.startswith("2"):
+        return body
+    STATE.write_text(json.dumps(state))
+    if "--include" in args:
+        sys.stdout.write(headers(status, {}))
+    print(json.dumps(body))
+    fail(f"gh: {body.get('details', body).get('message')} (HTTP {status.split()[0]})")
+
+
+def poll_merge_async(state, number, uuid):
+    state.setdefault("async_merge_polls", []).append(uuid)
+    statuses = state.get("async_merge_statuses", [])
+    status = statuses.pop(0) if statuses else "pending"
+    finish_async_merge(state, number, status)
+    return ASYNC_MERGE_POLLS[status]
 
 
 def merge_options(args, state):

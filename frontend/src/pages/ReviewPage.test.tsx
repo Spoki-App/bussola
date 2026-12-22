@@ -192,6 +192,7 @@ const mergeOptions: MergeOptions = {
   commit_texts: { squash: { title: 'feat: title (#34)', message: '' } },
   blockers: [],
   branch_deletion: 'optional',
+  stacked: false,
 }
 
 const GITHUB_CALLS = ['POST /api/reviews/3/forge/sync', 'POST /api/reviews/3/refresh', 'POST /api/reviews/3/sync']
@@ -568,7 +569,10 @@ describe('ReviewPage conversation panel', () => {
 })
 
 describe('ReviewPage merge', () => {
+  let enqueue = false
+
   beforeEach(() => {
+    enqueue = false
     let state = 'OPEN'
     const options: MergeOptions = {
       head_sha: 'b',
@@ -577,14 +581,15 @@ describe('ReviewPage merge', () => {
       commit_texts: { squash: { title: 'feat: first title (#34)', message: '' } },
       blockers: [],
       branch_deletion: 'optional',
+      stacked: false,
     }
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string, init?: RequestInit) => {
         if (url === '/api/reviews/3/forge/merge') {
           if (init?.method === 'POST') {
-            state = 'MERGED'
-            return Promise.resolve(Response.json({ state, branch_deleted: false, branch_error: null }))
+            state = enqueue ? state : 'MERGED'
+            return Promise.resolve(Response.json({ state, branch_deleted: false, branch_error: null, enqueued: enqueue }))
           }
           return Promise.resolve(Response.json(options))
         }
@@ -614,6 +619,20 @@ describe('ReviewPage merge', () => {
     expect(await screen.findByText('Pull request merged.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument() })
+  })
+
+  it('says when GitHub added the pull request to the merge queue instead of merging it', async () => {
+    enqueue = true
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
+    const dialog = screen.getByRole('dialog', { name: 'Merge pull request' })
+    await within(dialog).findByLabelText('Commit title')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }))
+
+    expect(await screen.findByText(/Pull request added to the merge queue/)).toBeInTheDocument()
+    expect(screen.queryByText('Pull request merged.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument()
   })
 })
 

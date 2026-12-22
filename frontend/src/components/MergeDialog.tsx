@@ -113,6 +113,7 @@ function MergeForm({ options, merge, onMerged, close }: FormProps) {
         submit()
       }}
     >
+      {options.stacked && <p className="notice">This pull request is part of a stack: merging it also merges the open pull requests below it in the stack.</p>}
       {blocked && (
         <div className="notice warning">
           <p>Merging is blocked:</p>
