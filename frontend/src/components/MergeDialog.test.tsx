@@ -17,9 +17,10 @@ const OPTIONS: MergeOptions = {
   },
   blockers: [],
   branch_deletion: 'optional',
+  stacked: false,
 }
 
-const MERGED: MergeResult = { state: 'MERGED', branch_deleted: true, branch_error: null }
+const MERGED: MergeResult = { state: 'MERGED', branch_deleted: true, branch_error: null, enqueued: false }
 
 function renderMerge(options: Partial<MergeOptions> = {}, merged = Response.json(MERGED)) {
   const fetchMock = vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === 'POST' ? merged : Response.json({ ...OPTIONS, ...options })))
@@ -165,6 +166,19 @@ describe('MergeDialog', () => {
     window.dispatchEvent(new Event('visibilitychange'))
 
     await waitFor(() => { expect(screen.getByRole('tab', { name: 'Squash and merge' })).toHaveAttribute('aria-selected', 'true') })
+  })
+
+  it('says that merging a stacked pull request also merges the ones below it', async () => {
+    renderMerge({ stacked: true })
+
+    expect(await screen.findByText(/also merges the open pull requests below it in the stack/)).toBeInTheDocument()
+  })
+
+  it('says nothing about stacks for a pull request outside one', async () => {
+    renderMerge()
+
+    await screen.findByLabelText('Commit title')
+    expect(screen.queryByText(/below it in the stack/)).not.toBeInTheDocument()
   })
 
   it('says when GitHub deletes the branch by itself', async () => {

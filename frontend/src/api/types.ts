@@ -301,6 +301,7 @@ export interface MergeOptions {
   commit_texts: Partial<Record<MergeMethod, CommitText>>
   blockers: string[]
   branch_deletion: 'optional' | 'automatic' | 'unavailable'
+  stacked: boolean
 }
 
 export interface MergeRequest extends CommitText {
@@ -313,6 +314,7 @@ export interface MergeResult {
   state: string
   branch_deleted: boolean
   branch_error: string | null
+  enqueued: boolean
 }
 
 export interface PublishOutcome {

@@ -8,8 +8,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from bussola.errors import InvalidRequestError
 from bussola.forge.base import (
@@ -26,6 +27,7 @@ from bussola.forge.base import (
     MergeMethod,
     MergeOptions,
     MergeRequest,
+    MergeStatus,
     NoteSource,
     PullApproval,
     PullRequest,
@@ -44,6 +46,7 @@ from bussola.forge.github_conversation import (
     PullAddress,
 )
 from bussola.forge.rate_limits import (
+    FORBIDDEN,
     MAX_RATE_LIMIT_WAIT_SECONDS,
     RATE_LIMIT_RETRIES,
     SECONDS_PER_CREATED_ITEM,
@@ -169,6 +172,21 @@ CONFLICTS_BLOCKER = "This branch has conflicts with the base branch that must be
 BEHIND_BLOCKER = "This branch is out of date with the base branch."
 DRAFT_BLOCKER = "This pull request is still a draft."
 PROTECTION_BLOCKER = "The branch protection rules of the base branch block merging."
+STACKS_API_VERSION_HEADER = "X-GitHub-Api-Version: 2026-03-10"
+STACKED_MERGE_REFUSAL = re.compile(r"stacked PRs.*asynchronous merge", re.IGNORECASE | re.DOTALL)
+ASYNC_MERGE_FIRST_POLL_SECONDS = 1.0
+ASYNC_MERGE_MAX_POLL_SECONDS = 10.0
+ASYNC_MERGE_TIMEOUT_SECONDS = 90.0
+ASYNC_MERGE_PENDING = "pending"
+ASYNC_MERGE_FAILED = "failed"
+ASYNC_MERGE_DONE = {"merged": MergeStatus.MERGED, "enqueued": MergeStatus.ENQUEUED}
+ASYNC_MERGE_UUID = re.compile(r"[A-Za-z0-9-]+")
+CONFLICT = 409
+NOT_FOUND = 404
+ASYNC_MERGE_UNAVAILABLE = "GitHub merges this stacked pull request only through its asynchronous merge API, which is not available for this repository."
+ASYNC_MERGE_STILL_RUNNING = (
+    "GitHub is still merging this stacked pull request in the background. Check the pull request on GitHub and sync the review once it is merged."
+)
 
 PULL_EVENTS = (
     "com.github.pull_request.head.changed.v1",
@@ -362,17 +380,60 @@ class GitHubAdapter:
         try:
             settings: JsonObject = response["data"]["repository"]
             pull: JsonObject = settings["pullRequest"]
-            return _merge_options(settings, pull)
+            options = _merge_options(settings, pull)
         except (KeyError, TypeError) as error:
             raise ForgeError(f"GitHub did not return the merge settings of pull request #{number}") from error
+        return replace(options, stacked=self._is_stacked(repository, number))
 
-    def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> None:
+    def _is_stacked(self, repository: str, number: int) -> bool:
+        result = self._run(["api", f"repos/{_repo(repository)}/pulls/{number}", "-H", STACKS_API_VERSION_HEADER], check=False)
+        return result.returncode == 0 and bool(_json_object(result.stdout).get("stack"))
+
+    def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> MergeStatus:
         payload: JsonObject = {"merge_method": request.method.value, "sha": request.head_sha}
         if request.method in EDITABLE_METHODS:
             payload["commit_message"] = request.message
             if request.title.strip():
                 payload["commit_title"] = request.title
-        self._json(["api", "--method", "PUT", f"repos/{_repo(repository)}/pulls/{number}/merge", "--input", "-"], payload)
+        endpoint = f"repos/{_repo(repository)}/pulls/{number}/merge"
+        result = self._run(["api", "--method", "PUT", endpoint, "--input", "-"], payload=payload, check=False)
+        if result.returncode == 0:
+            return MergeStatus.MERGED
+        message = result.stderr.decode(errors="replace").strip()
+        if parse_response(b"", message).status == FORBIDDEN and STACKED_MERGE_REFUSAL.search(message):
+            return self._merge_async(f"{endpoint}-async", payload)
+        raise ForgeError(message or "gh api failed")
+
+    def _merge_async(self, endpoint: str, payload: JsonObject) -> MergeStatus:
+        answer = self._async_merge_call(["--method", "PUT", endpoint, "--input", "-"], payload)
+        deadline = self.clock.monotonic() + ASYNC_MERGE_TIMEOUT_SECONDS
+        delay = ASYNC_MERGE_FIRST_POLL_SECONDS
+        uuid = ""
+        while (status := str(answer.get("status") or "")) == ASYNC_MERGE_PENDING:
+            if not (uuid := _async_merge_uuid(answer) or uuid):
+                raise ForgeError("GitHub accepted the merge but did not say how to follow it. Check the pull request on GitHub.")
+            remaining = deadline - self.clock.monotonic()
+            if remaining <= 0:
+                raise ForgeError(ASYNC_MERGE_STILL_RUNNING)
+            self.clock.sleep(min(delay, remaining))
+            delay = min(delay * 2, ASYNC_MERGE_MAX_POLL_SECONDS)
+            answer = self._async_merge_call([f"{endpoint}/{uuid}"], None)
+        if status in ASYNC_MERGE_DONE:
+            return ASYNC_MERGE_DONE[status]
+        raise ForgeError(_async_merge_message(answer) or f"GitHub did not merge the pull request (status {status or 'unknown'})")
+
+    def _async_merge_call(self, args: list[str], payload: JsonObject | None) -> JsonObject:
+        result = self._run(["api", *args, "-H", STACKS_API_VERSION_HEADER, "--include"], payload=payload, check=False)
+        message = result.stderr.decode(errors="replace").strip()
+        response = parse_response(result.stdout, message)
+        answer = _json_object(response.body)
+        if response.status == CONFLICT and _async_merge_uuid(answer):
+            return {"status": ASYNC_MERGE_PENDING, **answer}
+        if result.returncode == 0 or answer.get("status") == ASYNC_MERGE_FAILED:
+            return answer
+        if response.status == NOT_FOUND:
+            raise ForgeError(ASYNC_MERGE_UNAVAILABLE)
+        raise ForgeError(message or "gh api failed")
 
     def delete_branch(self, branch: HeadBranch) -> None:
         ref = urllib.parse.quote(branch.name, safe="/")
@@ -495,6 +556,30 @@ def _merge_options(settings: JsonObject, pull: JsonObject) -> MergeOptions:
         branch_deletion=_branch_deletion(settings, head),
         head_branch=head,
     )
+
+
+def _json_object(output: bytes) -> JsonObject:
+    try:
+        return _as_object(json.loads(output or b"null"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def _as_object(value: Any) -> JsonObject:
+    return cast(JsonObject, value) if isinstance(value, dict) else {}
+
+
+def _async_merge_details(answer: JsonObject) -> JsonObject:
+    return _as_object(answer.get("details"))
+
+
+def _async_merge_uuid(answer: JsonObject) -> str:
+    uuid = str(_async_merge_details(answer).get("uuid") or answer.get("uuid") or "")
+    return uuid if ASYNC_MERGE_UUID.fullmatch(uuid) else ""
+
+
+def _async_merge_message(answer: JsonObject) -> str:
+    return str(_async_merge_details(answer).get("message") or answer.get("message") or "")
 
 
 def _merge_blockers(pull: JsonObject) -> tuple[str, ...]:

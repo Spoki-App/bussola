@@ -166,6 +166,11 @@ class MergeMethod(StrEnum):
     REBASE = "rebase"
 
 
+class MergeStatus(StrEnum):
+    MERGED = "merged"
+    ENQUEUED = "enqueued"
+
+
 class BranchDeletion(StrEnum):
     OPTIONAL = "optional"
     AUTOMATIC = "automatic"
@@ -193,6 +198,7 @@ class MergeOptions:
     blockers: tuple[str, ...]
     branch_deletion: BranchDeletion
     head_branch: HeadBranch | None
+    stacked: bool = False
 
 
 @dataclass(frozen=True)
@@ -235,7 +241,7 @@ class ForgeAdapter(Protocol):
     def download_asset(self, url: str) -> Asset: ...
     def mention_candidates(self, repository: str, number: int | None) -> list[str]: ...
     def merge_options(self, repository: str, number: int) -> MergeOptions: ...
-    def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> None: ...
+    def merge_pull_request(self, repository: str, number: int, request: MergeRequest) -> MergeStatus: ...
     def delete_branch(self, branch: HeadBranch) -> None: ...
     def can_reply(self, remote_id: str | None) -> bool: ...
     def listen(self, repository: str, number: int, on_signal: Callable[[PullSignal], None]) -> PullListener: ...

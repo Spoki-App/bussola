@@ -489,6 +489,7 @@ class MergeOptionsOut(BaseModel):
     commit_texts: dict[MergeMethod, CommitTextOut]
     blockers: list[str]
     branch_deletion: BranchDeletion
+    stacked: bool
 
 
 class MergeIn(BaseModel):
@@ -503,6 +504,7 @@ class MergeOut(BaseModel):
     state: str
     branch_deleted: bool
     branch_error: str | None
+    enqueued: bool
 
 
 class PullRequestLinkIn(BaseModel):
