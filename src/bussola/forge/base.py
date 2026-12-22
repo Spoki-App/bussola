@@ -73,6 +73,21 @@ class PullRequest:
 
 
 @dataclass(frozen=True)
+class StackedPullRequest:
+    number: int
+    title: str
+    url: str
+    state: str
+    position: int
+
+
+@dataclass(frozen=True)
+class PullRequestStack:
+    number: int
+    pulls: tuple[StackedPullRequest, ...]
+
+
+@dataclass(frozen=True)
 class LineRanges:
     right: tuple[tuple[int, int], ...] = ()
     left: tuple[tuple[int, int], ...] = ()
@@ -235,6 +250,7 @@ class ForgeAdapter(Protocol):
     def reply(self, repository: str, number: int, remote_id: str, body: str) -> RemoteComment: ...
     def update_comment(self, repository: str, remote_id: str, body: str) -> None: ...
     def pull_request_conversation(self, repository: str, number: int, cursor: str | None = None) -> Conversation: ...
+    def pull_request_stack(self, repository: str, number: int) -> PullRequestStack | None: ...
     def set_thread_resolved(self, thread_id: str, resolved: bool) -> None: ...
     def file_views(self, repository: str, number: int) -> FileViews: ...
     def set_files_viewed(self, pull_id: str, paths: Sequence[str], viewed: bool) -> dict[str, str]: ...

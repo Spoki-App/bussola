@@ -471,6 +471,20 @@ class PullRequestListOut(BaseModel):
     pulls: list[PullRequestRowOut]
 
 
+class StackedPullOut(BaseModel):
+    number: int
+    title: str
+    url: str
+    position: int
+    review_id: int | None
+
+
+class PullStackOut(BaseModel):
+    number: int
+    repository: str
+    pulls: list[StackedPullOut]
+
+
 class ConversationSyncOut(BaseModel):
     changes: int
     new_commits: bool

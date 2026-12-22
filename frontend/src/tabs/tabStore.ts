@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
+import { withStack, withoutStack, type StackLayout } from './stackTabs'
 import { withGroupAt, withGroupChange, withGroupClosed, withNewGroup, withTabInGroup, withoutGroup, type GroupChange, type TabGroup, type TabPlace } from './tabGroups'
 import { EMPTY_TABS, lastClosed, withLabel, withStatus, withTab, withTabAt, withoutMovedTabs, withoutTab, type ReviewTab, type TabList, type TabStatus } from './tabList'
 import { loadWindowTabs, saveWindowTabs } from './windowTabs'
@@ -32,6 +33,8 @@ export interface TabStore {
   ungroup: (groupId: string) => void
   closeGroup: (groupId: string) => void
   label: (reviewId: number, label: string) => void
+  stack: (layout: StackLayout) => void
+  unstack: (reviewId: number) => void
   status: (reviewId: number, status: TabStatus) => void
   reopen: () => ReviewTab | undefined
   view: (reviewId: number) => TabView
@@ -76,6 +79,8 @@ export function createTabStore(load: () => TabList = loadWindowTabs, save: (list
     ungroup: (groupId) => { change(withoutGroup(current(), groupId)) },
     closeGroup: (groupId) => { change(withGroupClosed(current(), groupId)) },
     label: (reviewId, label) => { change(withLabel(current(), reviewId, label)) },
+    stack: (layout) => { change(withStack(current(), layout)) },
+    unstack: (reviewId) => { change(withoutStack(current(), reviewId)) },
     status: (reviewId, status) => { change(withStatus(current(), reviewId, status)) },
     reopen: () => {
       const tab = lastClosed(current())

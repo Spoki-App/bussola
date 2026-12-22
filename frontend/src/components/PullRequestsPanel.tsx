@@ -2,7 +2,7 @@ import { describeError } from '../api/client'
 import { usePullRequests, useReviewPullRequest, useSyncPullRequests } from '../api/pulls'
 import type { PullSyncResult } from '../api/types'
 import { ReviewLink } from '../tabs/ReviewLink'
-import { navigate, reviewPath } from '../navigation'
+import { openReviewTab } from '../tabs/stackOpening'
 import { ErrorNote } from './Badges'
 import { ExternalLink } from './ExternalLink'
 import { CommentCount } from './CommentCount'
@@ -72,7 +72,7 @@ export function PullRequestsPanel({ repoId }: { repoId: number }) {
                 type="button"
                 className="primary"
                 disabled={start.isPending}
-                onClick={() => { start.mutate(pull.number, { onSuccess: (review) => { navigate(reviewPath(review.id)) } }) }}
+                onClick={() => { start.mutate(pull.number, { onSuccess: (review) => { openReviewTab(review.id) } }) }}
               >
                 {start.isPending && start.variables === pull.number ? 'Fetching...' : 'Review'}
               </button>

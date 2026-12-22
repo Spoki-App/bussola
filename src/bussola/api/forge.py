@@ -12,8 +12,10 @@ from bussola.api.schemas import (
     MergeIn,
     MergeOptionsOut,
     MergeOut,
+    PullStackOut,
     ReviewSubmitIn,
     ReviewSubmitOut,
+    StackedPullOut,
 )
 from bussola.api.state import app_state
 from bussola.api.views import forge_status_out, merge_options_out, publish_out, pull_request_out
@@ -24,6 +26,7 @@ from bussola.forge.links import ForgeOverview, forge_overview, link_pull_request
 from bussola.forge.merge import merge_pull_request, review_merge_options
 from bussola.forge.publish import ReviewVerdict, pending_comment_count, publish_comments, require_link
 from bussola.forge.pulls import sync_conversation
+from bussola.forge.stacks import review_stack
 from bussola.review.context import ReviewContext
 from bussola.review.repos import open_repo
 
@@ -69,6 +72,19 @@ def sync(context: ContextDep, request: Request) -> ConversationSyncOut:
         result = sync_conversation(context, app_state(request).forge, require_link(context))
         context.store.commit()
     return ConversationSyncOut(changes=result.changes, new_commits=result.new_commits, state=result.state)
+
+
+@router.get("/reviews/{review_id}/forge/stack")
+def get_stack(context: ContextDep, request: Request) -> PullStackOut | None:
+    link = context.store.forge.link(context.review.id)
+    stack = review_stack(context, app_state(request).forge, link) if link else None
+    if stack is None:
+        return None
+    pulls = [
+        StackedPullOut(number=item.pull.number, title=item.pull.title, url=item.pull.url, position=item.position, review_id=item.review_id)
+        for item in stack.pulls
+    ]
+    return PullStackOut(number=stack.number, repository=stack.repository, pulls=pulls)
 
 
 @router.post("/reviews/{review_id}/forge/review")

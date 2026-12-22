@@ -267,6 +267,20 @@ export interface ReviewPullRequest {
   approval: PullApproval | null
 }
 
+export interface StackedPull {
+  number: number
+  title: string
+  url: string
+  position: number
+  review_id: number | null
+}
+
+export interface PullStack {
+  number: number
+  repository: string
+  pulls: StackedPull[]
+}
+
 export interface ForgeOverview {
   status: { available: boolean; authenticated: boolean; message: string }
   repository: string | null

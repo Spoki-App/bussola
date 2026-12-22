@@ -7,6 +7,7 @@ import { navigate, reviewPath } from '../navigation'
 import { reviewDocumentTitle } from '../review/reviewName'
 import { dropReviewCaches } from './reviewCache'
 import { useScrollMemory } from './scrollMemory'
+import { requestStackOpening, useStackTabs } from './stackOpening'
 import { TAB_CHANNEL, announceMovedTabs, endTabDrag, parseMovedTabs, randomId, windowId, type Dragged } from './tabDrag'
 import { tabStatus, useTabChecks } from './tabChecks'
 import { tabsIn, type GroupChange, type TabPlace } from './tabGroups'
@@ -32,6 +33,9 @@ export function useReviewTabs(activeId: number | null, inApp: boolean, store: Ta
 
   useEffect(() => {
     if (inApp && activeId !== null) {
+      if (!hasTab(store.list(), activeId)) {
+        requestStackOpening(activeId)
+      }
       store.open(activeId)
     }
   }, [inApp, activeId, store])
@@ -154,6 +158,7 @@ export function useReviewTab(reviewId: number, review: ReviewDetail | undefined,
       store.status(reviewId, tabStatus(review, newCommits))
     }
   }, [reviewId, review, newCommits, isTab, store])
+  useStackTabs(review, isTab, store)
   const [restore] = useState(restoreScroll)
   useScrollMemory(reviewId, store, restore)
   const [initialFocusedId] = useState(() => store.view(reviewId).focusedUnitId)

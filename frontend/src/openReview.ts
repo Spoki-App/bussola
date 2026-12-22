@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { isMissingClone, useOpenPullRequestLink } from './api/pulls'
 import { navigate, showReview } from './navigation'
 import { addRepositoryPath, pullRequestTargetFromUrl } from './review/pullRequestLink'
+import { requestStackOpening } from './tabs/stackOpening'
 
 export interface OpenReviewOptions {
   search?: string
@@ -19,6 +20,7 @@ export function useOpenReview() {
       mutate(url, {
         onSuccess: (review) => {
           onOpened?.()
+          requestStackOpening(review.id)
           showReview(review.id, search, replace)
         },
         onError: (error) => {

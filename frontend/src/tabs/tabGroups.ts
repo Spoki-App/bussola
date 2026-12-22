@@ -9,9 +9,10 @@ export interface TabGroup {
   name: string
   color: GroupColor
   collapsed: boolean
+  stackPulls?: number[]
 }
 
-export type GroupChange = Partial<Omit<TabGroup, 'id'>>
+export type GroupChange = Partial<Omit<TabGroup, 'id' | 'stackPulls'>>
 
 export interface TabPlace {
   index: number
@@ -20,6 +21,7 @@ export interface TabPlace {
 
 export const MAX_GROUP_NAME_LENGTH = 60
 const MAX_GROUP_ID_LENGTH = 64
+const MAX_STACK_PULLS = 100
 
 export function groupOf(list: TabList, groupId: string | null | undefined): TabGroup | undefined {
   return groupId ? list.groups.find((group) => group.id === groupId) : undefined
@@ -42,7 +44,11 @@ export function visibleTabs(list: TabList): ReviewTab[] {
 }
 
 export function inGroup(tab: ReviewTab, groupId: string | null): ReviewTab {
-  return { ...tab, group: groupId ?? undefined }
+  const moved = { ...tab, group: groupId ?? undefined }
+  if ((tab.group ?? null) !== groupId) {
+    delete moved.stack
+  }
+  return moved
 }
 
 export function arranged(list: TabList): TabList {
@@ -75,7 +81,7 @@ export function moveInto(list: TabList, moving: ReviewTab[], index: number): Tab
   return arranged({ ...list, tabs: [...before, ...moving, ...after], closed: list.closed.filter((tab) => !ids.has(tab.reviewId)) })
 }
 
-function freeColor(list: TabList): GroupColor {
+export function freeColor(list: TabList): GroupColor {
   return GROUP_COLORS.find((color) => !list.groups.some((group) => group.color === color)) ?? GROUP_COLORS[list.groups.length % GROUP_COLORS.length]
 }
 
@@ -138,7 +144,15 @@ export function parseGroup(value: unknown): TabGroup | null {
     return null
   }
   const color = GROUP_COLORS.find((known) => known === value.color) ?? GROUP_COLORS[0]
-  return { id: value.id, name: typeof value.name === 'string' ? value.name.slice(0, MAX_GROUP_NAME_LENGTH) : '', color, collapsed: value.collapsed === true }
+  const stackPulls = parsePullNumbers(value.stackPulls)
+  return { id: value.id, name: typeof value.name === 'string' ? value.name.slice(0, MAX_GROUP_NAME_LENGTH) : '', color, collapsed: value.collapsed === true, ...(stackPulls && { stackPulls }) }
+}
+
+function parsePullNumbers(value: unknown): number[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  return value.filter((item): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item > 0).slice(0, MAX_STACK_PULLS)
 }
 
 export function parseGroups(value: unknown): TabGroup[] {
