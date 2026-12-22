@@ -1,0 +1,1 @@
+- **Stacked pull requests as a tab group:** opening a pull request of a GitHub stack opens every open pull request of the stack in order, in one group named after the bottom one, with tabs titled by their place such as `2/3`. Tabs already open are reused, and the group follows the stack as pull requests are merged, added or removed.

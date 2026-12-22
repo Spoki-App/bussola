@@ -304,6 +304,21 @@ def open_pulls(state):
     return {"data": {"repository": {"pullRequests": {"nodes": pulls}}}}
 
 
+def pull_stack(args, state):
+    if state.get("stack_error"):
+        fail(state["stack_error"])
+    number = int(variable(args, "number"))
+    found = next((stack for stack in state.get("stacks", []) if number in stack["pulls"]), None)
+    if found is None:
+        return {"data": {"repository": {"pullRequest": {"stack": None}}}}
+    pulls = {pr["number"]: pr for pr in state["prs"]}
+    entries = [
+        {"position": position, "pullRequest": {key: pulls[member].get(key, "OPEN" if key == "state" else "") for key in ("number", "title", "url", "state")}}
+        for position, member in enumerate(found["pulls"], start=1)
+    ]
+    return {"data": {"repository": {"pullRequest": {"stack": {"number": found["number"], "entries": {"nodes": list(reversed(entries))}}}}}}
+
+
 CONVERSATION_QUERIES = {
     "Conversation": conversation,
     "ConversationComments": conversation_pages("comments"),
@@ -313,6 +328,7 @@ CONVERSATION_QUERIES = {
     "ThreadComments": single_thread_comments,
     "ThreadBatch": thread_batch,
     "OpenPullThreads": open_pull_threads,
+    "PullStack": pull_stack,
 }
 
 

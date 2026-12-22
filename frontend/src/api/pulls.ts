@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { ApiError, getJson, postJson } from './client'
 import { invalidate, keys, useInvalidatingMutation } from './hooks'
@@ -9,6 +9,12 @@ const pullsKey = (repoId: number) => [...allPullsKey, repoId] as const
 
 export function usePullRequests(repoId: number) {
   return useQuery({ queryKey: pullsKey(repoId), queryFn: () => getJson<PullRequestList>(`/repos/${String(repoId)}/pulls`), retry: false })
+}
+
+export async function startPullRequestReview(client: QueryClient, repoId: number, number: number): Promise<ReviewDetail> {
+  const review = await postJson<ReviewDetail>(`/repos/${String(repoId)}/pulls/${String(number)}/review`)
+  await invalidate(client, [keys.reviews(repoId), pullsKey(repoId)])
+  return review
 }
 
 export function useReviewPullRequest(repoId: number) {

@@ -5,10 +5,11 @@ import { getJson, postJson, putJson } from './client'
 import { invalidate, keys, useInvalidatingMutation } from './hooks'
 import { mentionsKey } from './mentions'
 import { threadsKey } from './threads'
-import type { ConversationSync, ForgeOverview, MergeOptions, MergeRequest, MergeResult, RefreshResult, ReviewEvent, ReviewSubmitResult, SyncResult } from './types'
+import type { ConversationSync, ForgeOverview, MergeOptions, MergeRequest, MergeResult, PullStack, RefreshResult, ReviewEvent, ReviewSubmitResult, SyncResult } from './types'
 
 const forgeKey = (reviewId: number) => ['forge', reviewId] as const
 const githubSyncKey = (reviewId: number) => ['github-sync', reviewId] as const
+const stackKey = (reviewId: number) => [...forgeKey(reviewId), 'stack'] as const
 
 export const GITHUB_SYNC_INTERVAL_MS = 3 * 60 * 1000
 const GITHUB_SYNC_STALE_MS = 60 * 1000
@@ -61,7 +62,7 @@ export function useSubmitReview(reviewId: number) {
 }
 
 function refreshSynced(client: QueryClient, reviewId: number, result: ConversationSync) {
-  const stale = result.changes > 0 ? [keys.review(reviewId), keys.units(reviewId), threadsKey(reviewId), forgeKey(reviewId)] : [keys.review(reviewId)]
+  const stale = result.changes > 0 ? [keys.review(reviewId), keys.units(reviewId), threadsKey(reviewId), forgeKey(reviewId)] : [keys.review(reviewId), stackKey(reviewId)]
   return invalidate(client, stale)
 }
 
@@ -90,6 +91,14 @@ export function useGitHubSync(reviewId: number, headSha: string | undefined) {
     staleTime: GITHUB_SYNC_STALE_MS,
     retry: false,
   })
+}
+
+export function readPullStack(reviewId: number, signal?: AbortSignal) {
+  return getJson<PullStack | null>(`/reviews/${String(reviewId)}/forge/stack`, signal)
+}
+
+export function usePullStack(reviewId: number, enabled: boolean) {
+  return useQuery({ queryKey: stackKey(reviewId), queryFn: ({ signal }) => readPullStack(reviewId, signal), enabled, staleTime: GITHUB_SYNC_STALE_MS, retry: false })
 }
 
 export function useMergeOptions(reviewId: number) {

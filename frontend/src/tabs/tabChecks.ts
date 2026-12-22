@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import { getJson, postJson } from '../api/client'
-import { applyGitHubSync } from '../api/forge'
+import { applyGitHubSync, readPullStack } from '../api/forge'
+import { startPullRequestReview } from '../api/pulls'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
 import { pullApproval } from '../review/pullApproval'
@@ -10,6 +11,7 @@ import { reviewStatus } from '../review/reviewFilter'
 import { autoSyncEnabled, useAutoSyncedReviews } from '../settings/autoSync'
 import type { TabStatus } from './tabList'
 import { createCheckSchedule } from './checkSchedule'
+import { arrangeStack, type StartReview } from './stackOpening'
 import { useTabList, type TabStore } from './tabStore'
 
 export const TAB_CHECK_TICK_MS = 30 * 1000
@@ -40,12 +42,28 @@ async function newCommitsOf(reviewId: number, known: TabStatus | undefined): Pro
   }
 }
 
-async function readStatus(reviewId: number, newCommits: boolean, signal: AbortSignal): Promise<TabStatus> {
-  return tabStatus(await getJson<ReviewDetail>(`/reviews/${String(reviewId)}`, signal), newCommits)
+interface CheckedTab {
+  review: ReviewDetail
+  status: TabStatus
 }
 
-export async function checkTab(reviewId: number, known: TabStatus | undefined, signal: AbortSignal): Promise<TabStatus> {
-  return readStatus(reviewId, await newCommitsOf(reviewId, known), signal)
+async function readReview(reviewId: number, newCommits: boolean, signal: AbortSignal): Promise<CheckedTab> {
+  const review = await getJson<ReviewDetail>(`/reviews/${String(reviewId)}`, signal)
+  return { review, status: tabStatus(review, newCommits) }
+}
+
+async function readStatus(reviewId: number, newCommits: boolean, signal: AbortSignal): Promise<TabStatus> {
+  return (await readReview(reviewId, newCommits, signal)).status
+}
+
+export async function checkTab(reviewId: number, known: TabStatus | undefined, signal: AbortSignal): Promise<CheckedTab> {
+  return readReview(reviewId, await newCommitsOf(reviewId, known), signal)
+}
+
+async function checkStack(store: TabStore, review: ReviewDetail, start: StartReview, signal: AbortSignal): Promise<boolean> {
+  const stack = await readPullStack(review.id, signal)
+  await arrangeStack(store, review, stack, false, start)
+  return stack !== null
 }
 
 export function useTabChecks(enabled: boolean, activeId: number | null, store: TabStore): void {
@@ -95,12 +113,14 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       return
     }
     const controller = new AbortController()
+    const start: StartReview = (repoId, number) => startPullRequestReview(client, repoId, number)
     let running = false
     const run = async () => {
       if (running) {
         return
       }
       running = true
+      const stacks = new Set<string>()
       for (const tab of store.list().tabs) {
         if (controller.signal.aborted) {
           break
@@ -110,7 +130,12 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
         } else if (autoSyncEnabled(tab.reviewId) && schedule.isDue(tab.reviewId)) {
           schedule.checked(tab.reviewId)
           await checkTab(tab.reviewId, tab.status, controller.signal).then(
-            (status) => { store.status(tab.reviewId, status) },
+            async ({ review, status }) => {
+              store.status(tab.reviewId, status)
+              if (tab.stack && tab.group && !stacks.has(tab.group) && (await checkStack(store, review, start, controller.signal).catch(() => false))) {
+                stacks.add(tab.group)
+              }
+            },
             () => undefined,
           )
         }
@@ -122,5 +147,5 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       controller.abort()
       clearInterval(timer)
     }
-  }, [enabled, schedule, store])
+  }, [enabled, schedule, store, client])
 }

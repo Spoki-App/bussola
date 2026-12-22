@@ -30,10 +30,12 @@ from bussola.forge.base import (
     PullApproval,
     PullRequest,
     PullRequestReview,
+    PullRequestStack,
     PullSignal,
     RateLimitError,
     RemoteComment,
     ReviewSubmission,
+    StackedPullRequest,
     SubmittedReview,
 )
 from bussola.forge.event_listener import EventListener
@@ -85,6 +87,19 @@ query OpenPullThreads($owner: String!, $name: String!, $number: Int!, $endCursor
   }
 }
 """
+PULL_STACK_QUERY = """
+query PullStack($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      stack {
+        number
+        entries(first: 100) { nodes { position pullRequest { number title url state } } }
+      }
+    }
+  }
+}
+"""
+STACKS_UNSUPPORTED = re.compile(r"Field 'stack(Entry)?' doesn't exist on type 'PullRequest'")
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 REMOTE_PATTERNS = (
     re.compile(r"^git@github\.com:(?P<repo>[^/]+/[^/]+?)(?:\.git)?/?$"),
@@ -281,6 +296,20 @@ class GitHubAdapter:
             raise ForgeError(f"GitHub did not return the comments of pull request #{number}") from error
         notes = sorted(read.notes, key=lambda note: note.created_at)
         return Conversation(read.viewer, _pull_request(read.pull), notes, read.threads, read.partial, fetched_at, read.edits, read.cursor)
+
+    def pull_request_stack(self, repository: str, number: int) -> PullRequestStack | None:
+        owner, name = _repo(repository).split("/")
+        result = self._run(_graphql_args(PULL_STACK_QUERY, (), {"owner": owner, "name": name, "number": number}), check=False)
+        if result.returncode != 0:
+            message = result.stderr.decode(errors="replace").strip()
+            if STACKS_UNSUPPORTED.search(message):
+                return None
+            raise ForgeError(message or "gh api graphql failed")
+        try:
+            stack: JsonObject | None = _decode(result.stdout, ["api"])["data"]["repository"]["pullRequest"]["stack"]
+            return _pull_stack(stack) if stack else None
+        except (KeyError, TypeError, ValueError) as error:
+            raise ForgeError(f"GitHub did not return the stack of pull request #{number}") from error
 
     def set_thread_resolved(self, thread_id: str, resolved: bool) -> None:
         mutation = RESOLVE_THREAD_MUTATION if resolved else UNRESOLVE_THREAD_MUTATION
@@ -614,3 +643,16 @@ def _numeric(remote_id: str) -> str:
     if not remote_id.isdigit():
         raise ForgeError(f"Not a GitHub comment id: {remote_id!r}")
     return remote_id
+
+
+def _pull_stack(stack: JsonObject) -> PullRequestStack:
+    entries = [entry for entry in _nodes(stack.get("entries")) if entry.get("pullRequest")]
+    pulls = sorted((_stacked_pull(entry) for entry in entries), key=lambda pull: pull.position)
+    return PullRequestStack(int(stack["number"]), tuple(pulls))
+
+
+def _stacked_pull(entry: JsonObject) -> StackedPullRequest:
+    pull: JsonObject = entry["pullRequest"]
+    return StackedPullRequest(
+        int(pull["number"]), str(pull.get("title") or ""), str(pull.get("url") or ""), str(pull.get("state") or ""), int(entry["position"])
+    )

@@ -17,11 +17,17 @@ export interface TabStatus {
   approval: PullApproval | null
 }
 
+export interface StackPlace {
+  position: number
+  size: number
+}
+
 export interface ReviewTab {
   reviewId: number
   label: string
   status?: TabStatus
   group?: string
+  stack?: StackPlace
 }
 
 export interface TabList {
@@ -36,7 +42,8 @@ export const MAX_CLOSED_TABS = 10
 export const MAX_LABEL_LENGTH = 120
 
 export function tabLabel(tab: ReviewTab): string {
-  return tab.label || `Review ${String(tab.reviewId)}`
+  const label = tab.label || `Review ${String(tab.reviewId)}`
+  return tab.stack ? `${String(tab.stack.position)}/${String(tab.stack.size)} ${label}` : label
 }
 
 export function hasTab(list: TabList, reviewId: number): boolean {
@@ -172,6 +179,13 @@ function parseStatus(value: unknown): TabStatus | undefined {
   }
 }
 
+function parseStackPlace(value: unknown): StackPlace | undefined {
+  if (!isRecord(value) || !isCount(value.position) || !isCount(value.size) || value.position < 1 || value.position > value.size) {
+    return undefined
+  }
+  return { position: value.position, size: value.size }
+}
+
 export function parseTab(value: unknown): ReviewTab | null {
   if (!isRecord(value) || typeof value.reviewId !== 'number' || !Number.isSafeInteger(value.reviewId) || value.reviewId <= 0) {
     return null
@@ -179,7 +193,8 @@ export function parseTab(value: unknown): ReviewTab | null {
   const label = typeof value.label === 'string' ? value.label.slice(0, MAX_LABEL_LENGTH) : ''
   const status = parseStatus(value.status)
   const group = typeof value.group === 'string' && value.group !== '' ? value.group : undefined
-  return { reviewId: value.reviewId, label, ...(status && { status }), ...(group && { group }) }
+  const stack = parseStackPlace(value.stack)
+  return { reviewId: value.reviewId, label, ...(status && { status }), ...(group && { group }), ...(stack && { stack }) }
 }
 
 export function parseTabs(value: unknown): ReviewTab[] {
