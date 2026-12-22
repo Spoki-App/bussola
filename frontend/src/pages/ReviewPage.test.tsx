@@ -880,6 +880,109 @@ describe('ReviewPage code navigation', () => {
     expect(screen.getByRole('tab', { name: 'To review' })).toHaveAttribute('aria-selected', 'true')
     expect(search).toHaveValue('nothing matches')
   })
+
+  it('shows every unit when a line hidden by the changed since approval filter is opened', async () => {
+    window.localStorage.setItem('bussola.unitFilter', 'changed')
+    serve({ toReview: [], linkedUnitId: 7 })
+    renderPage({ sidePanel: { label: 'conversation', count: 0, content: null } })
+    expect(await screen.findByRole('tab', { name: 'Changed since approval' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('None of the units you approved changed since.')).toBeInTheDocument()
+
+    fireEvent.click(await screen.findByText('the total'))
+
+    await waitFor(() => { expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true') })
+    await waitFor(() => { expect(document.getElementById('unit-7')).toHaveClass('focused') })
+  })
+})
+
+describe('ReviewPage changed since approval filter', () => {
+  const base: Unit = {
+    id: 1,
+    revision_id: 2,
+    path: 'app.py',
+    old_path: null,
+    module: 'app',
+    kind: 'function',
+    qualified_name: 'first',
+    state: 'approved',
+    change_type: 'modified',
+    base_changed: false,
+    approval_id: 'a1',
+    row_approvable: true,
+    rows_total: 1,
+    rows_approved: 1,
+    binary: false,
+    image: false,
+    todo: false,
+    action: 'revoke',
+    open_threads: 0,
+    head_start: 1,
+    head_end: 2,
+  }
+  const approved = base
+  const edited: Unit = { ...base, id: 2, qualified_name: 'second', state: 'changed', approval_id: 'a2', rows_approved: 0, todo: true, action: 'approve', head_start: 4, head_end: 5 }
+  const editedToo: Unit = { ...edited, id: 3, qualified_name: 'third', approval_id: 'a3', head_start: 7, head_end: 8 }
+  const added: Unit = { ...base, id: 4, qualified_name: 'fourth', state: 'new', change_type: 'added', approval_id: null, rows_approved: 0, todo: true, action: 'approve', head_start: 10, head_end: 11 }
+
+  function serve(changed: Unit[]) {
+    const unitUrls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/reviews/3') {
+          return Promise.resolve(Response.json(reviewWithTitle('feat: filter')))
+        }
+        if (url.startsWith('/api/reviews/3/units?')) {
+          unitUrls.push(url)
+          return Promise.resolve(Response.json(url.includes('filter=changed') ? changed : [approved, edited, editedToo, added]))
+        }
+        if (/^\/api\/reviews\/3\/units\/\d+\/diff/.test(url)) {
+          const unitId = Number(url.split('/')[5])
+          return Promise.resolve(Response.json({ unit_id: unitId, mode: 'base', available_modes: ['base'], approved_text_unavailable: false, binary: false, unified: '', rows: [] }))
+        }
+        return Promise.resolve(Response.json([]))
+      }),
+    )
+    return unitUrls
+  }
+
+  beforeEach(() => {
+    window.localStorage.setItem('bussola.unitFilter', 'all')
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  afterEach(() => {
+    window.localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it('lists only the approved units changed afterwards, remembers the choice and moves between them with the keyboard', async () => {
+    const unitUrls = serve([edited, editedToo])
+    const { container } = renderPage()
+    await waitFor(() => { expect(container.querySelectorAll('article.unit-card')).toHaveLength(4) })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Changed since approval' }))
+
+    await waitFor(() => { expect(container.querySelectorAll('article.unit-card')).toHaveLength(2) })
+    expect(unitUrls.at(-1)).toContain('filter=changed')
+    expect(window.localStorage.getItem('bussola.unitFilter')).toBe('changed')
+    expect(document.getElementById('unit-1')).not.toBeInTheDocument()
+    expect(document.getElementById('unit-4')).not.toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'j' })
+    await waitFor(() => { expect(document.getElementById('unit-3')).toHaveClass('focused') })
+    fireEvent.keyDown(window, { key: 'k' })
+    await waitFor(() => { expect(document.getElementById('unit-2')).toHaveClass('focused') })
+  })
+
+  it('says when none of the approved units changed', async () => {
+    window.localStorage.setItem('bussola.unitFilter', 'changed')
+    serve([])
+    renderPage()
+
+    expect(await screen.findByText('None of the units you approved changed since.')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Changed since approval' })).toHaveAttribute('aria-selected', 'true')
+  })
 })
 
 describe('ReviewPage column of units', () => {

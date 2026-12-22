@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Unit, UnitState } from '../api/types'
-import { estimatedDiffLines, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, unitTitle } from './logic'
+import { FILTER_LABELS, estimatedDiffLines, focusedPosition, groupByFile, loadUnitFilter, nextTodoIndex, progressPercent, saveUnitFilter, unitTitle } from './logic'
 
 function unit(id: number, path: string, state: UnitState, qualifiedName = `f${String(id)}`): Unit {
   return {
@@ -93,6 +93,13 @@ describe('unit filter', () => {
     expect(loadUnitFilter()).toBe('since_last')
     window.localStorage.setItem('bussola.unitFilter', 'bogus')
     expect(loadUnitFilter()).toBe('all')
+  })
+
+  it('remembers the filter of units changed since approval', () => {
+    window.localStorage.clear()
+    saveUnitFilter('changed')
+    expect(loadUnitFilter()).toBe('changed')
+    expect(FILTER_LABELS.changed).toBe('Changed since approval')
   })
 })
 

@@ -185,6 +185,28 @@ def test_since_last_review_shows_only_units_touched_afterwards(api: ApiClient, g
     assert api.states(review, "since_last") == {"app.py::third": "new"}
 
 
+def test_changed_filter_shows_only_approved_units_edited_afterwards(api: ApiClient, git_repo: GitFixture) -> None:
+    names = ["first", "second", "third", "fourth"]
+    approved = "\n\n".join(f"def {name}():\n    return {index}\n" for index, name in enumerate(names))
+    feature_with(git_repo, {"base.py": "x = 0\n"}, {"app.py": approved})
+    review = api.start_review()
+    for name in names:
+        api.approve(review, f"app.py::{name}")
+
+    edited = approved.replace("return 0", "return 10").replace("return 1", "return 11").replace("def fourth", "def renamed")
+    git_repo.commit({"app.py": edited + "\n\ndef added():\n    return 5\n"})
+    api.refresh(review)
+
+    assert api.states(review) == {
+        "app.py::first": "changed",
+        "app.py::second": "changed",
+        "app.py::third": "approved",
+        "app.py::renamed": "approved_moved",
+        "app.py::added": "new",
+    }
+    assert api.states(review, "changed") == {"app.py::first": "changed", "app.py::second": "changed"}
+
+
 def test_approved_and_reviewed_units_show_the_changes_since_that_review(api: ApiClient, git_repo: GitFixture) -> None:
     feature_with(git_repo, {"app.py": TWO_FUNCTIONS}, {"app.py": TWO_FUNCTIONS.replace("return 1", "return 10").replace("return 2", "return 20")})
     review = api.start_review()
