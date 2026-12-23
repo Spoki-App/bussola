@@ -1,0 +1,1 @@
+- **Unit filter:** a link or "Go to code" to a unit hidden by **Since my last review**, **Changed since approval** or another unit filter now shows all units and scrolls to it also when it is followed while the list of that filter is still loading; before, the filter stayed and the unit never appeared.

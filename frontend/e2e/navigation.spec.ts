@@ -154,3 +154,36 @@ test('Cmd/Ctrl+click on a unit hidden by the filter shows all units, expands the
   await expect(total.getByText('Approved')).toBeVisible()
   await expect(total.getByRole('button', { name: 'Collapse unit' })).toHaveAttribute('aria-expanded', 'true')
 })
+
+test('Cmd/Ctrl+click on a unit hidden by a filter whose list is still loading shows all units and scrolls to it', async ({ page }) => {
+  const unitCard = await openReview(page, 'loading')
+  const average = unitCard('average')
+  const total = unitCard('total')
+  const filter = page.getByRole('tablist', { name: 'Filter units' })
+  const averageLine = average.locator('td.diff-code', { hasText: 'total(items) /' })
+  await total.getByRole('button', { name: 'Approve' }).click()
+  await expect(total.getByText('Approved')).toBeVisible()
+  const symbol = await pointOn(averageLine, 'total')
+  await page.mouse.move(symbol.x, symbol.y)
+  await page.keyboard.down('ControlOrMeta')
+  await expect(averageLine).toHaveClass(/navigation-link/)
+  await page.keyboard.up('ControlOrMeta')
+
+  let releaseList: () => void = () => undefined
+  const listReleased = new Promise<void>((resolve) => { releaseList = resolve })
+  await page.route(/\/api\/reviews\/\d+\/units\?.*filter=changed/, async (route) => {
+    await listReleased
+    await route.continue()
+  })
+  await filter.getByRole('tab', { name: 'Changed since approval' }).click()
+  await expect(filter.getByRole('tab', { name: 'Changed since approval' })).toHaveAttribute('aria-selected', 'true')
+  await expect(total).toHaveCount(1)
+
+  await navigateFrom(page, averageLine, 'total')
+  releaseList()
+
+  await expect(filter.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+  await expect(total).toHaveClass(/focused/)
+  await expect(total.locator('tr[class*="row-target"]')).toContainText('def total(items):')
+  await expect(total.locator('tr[class*="row-target"]')).toBeInViewport()
+})
