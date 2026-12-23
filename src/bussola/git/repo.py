@@ -9,6 +9,7 @@ from typing import IO, Self
 
 from bussola.git.blobs import OBJECT_ID, BlobReader
 from bussola.git.errors import GitError, InvalidRefError
+from bussola.git.fetching import fetch_turn
 
 GIT = "git"
 SUBMODULE_MODE = "160000"
@@ -130,7 +131,8 @@ class GitRepo:
     def fetch_refspecs(self, remote: str, refspecs: list[str]) -> None:
         if remote not in self.remotes():
             raise InvalidRefError(remote)
-        self.run("fetch", "--quiet", "--no-tags", "--end-of-options", remote, *refspecs)
+        with fetch_turn(self.root):
+            self.run("fetch", "--quiet", "--no-tags", "--end-of-options", remote, *refspecs)
 
     def update_ref(self, ref: str, commit: str) -> None:
         self.run("update-ref", "--end-of-options", ref, commit)
@@ -145,7 +147,8 @@ class GitRepo:
     def fetch(self, remote: str) -> None:
         if remote not in self.remotes():
             raise InvalidRefError(remote)
-        self.run("fetch", "--prune", "--quiet", "--end-of-options", remote)
+        with fetch_turn(self.root):
+            self.run("fetch", "--prune", "--quiet", "--end-of-options", remote)
 
     def branches(self) -> tuple[list[str], list[str]]:
         output = self.run("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes").decode().split("\n")

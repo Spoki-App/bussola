@@ -12,6 +12,7 @@ import {
   createAutoReceiveGate,
   finishLease,
   followReceived,
+  holdLease,
   leaseKey,
   leaseWaitMs,
   parseReceivedNotice,
@@ -100,6 +101,20 @@ describe('the lease shared by the windows', () => {
     finishLease(3, 'a', 'one', 10)
 
     expect(JSON.parse(window.localStorage.getItem(leaseKey(3)) ?? '{}')).toMatchObject({ owner: 'two', done: false })
+  })
+
+  it('keeps the other windows waiting while it is held, and frees them when it is released', () => {
+    vi.useFakeTimers()
+    const waits = () => leaseWaitMs(3, 'b', 'two', Date.now()) > 0
+    const release = holdLease(3, 'a', 'one')
+    expect(waits()).toBe(true)
+
+    vi.advanceTimersByTime(3 * AUTO_RECEIVE_LEASE_MS)
+    expect(waits()).toBe(true)
+
+    release()
+    expect(waits()).toBe(false)
+    vi.useRealTimers()
   })
 
   it('ignores a damaged lease', () => {

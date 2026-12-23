@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState } from 'react'
 
-import { describeError } from '../api/client'
 import { OPEN_PULL_REQUEST, refreshReceived, useReceive } from '../api/forge'
 import type { ConversationSync, RefreshResult, ReviewDetail } from '../api/types'
-import { announceReceived, autoReceiveGate, claimLease, finishLease, followReceived, leaseWaitMs } from '../review/autoReceive'
+import { autoReceiveGate, followReceived, holdLease } from '../review/autoReceive'
 import { useAutoSyncHeld } from '../review/autoSyncHold'
+import { claimReceive, receiveCommits, receiveWaitMs } from '../review/receiveCommits'
 import { useAutoSync } from '../settings/autoSync'
 import { windowId } from '../tabs/tabDrag'
 
@@ -64,37 +64,28 @@ export function useAutoReceive({ review, conversation, manualBusy, onReceived }:
   }, [manualBusy, headSha, reviewId])
 
   const run = useEffectEvent((sha: string) => {
-    const now = Date.now()
-    autoReceiveGate.started(reviewId, sha, now)
-    const settle = (error: string | null, result?: RefreshResult) => {
-      const at = Date.now()
-      finishLease(reviewId, sha, windowId, at)
-      if (error === null && result) {
-        setFailure(null)
-        announceReceived({ reviewId, source: windowId })
-        received(result)
+    void receiveCommits(reviewId, sha, () => receive.mutateAsync(undefined)).then((outcome) => {
+      if ('error' in outcome) {
+        setFailure({ headSha: sha, error: outcome.error })
         return
       }
-      autoReceiveGate.failed(reviewId, sha, at)
-      setFailure({ headSha: sha, error: error ?? 'no new commits were found' })
-    }
-    receive.mutateAsync(undefined).then(
-      (result) => { settle(result.created ? null : (result.warning ?? 'no new commits were found'), result) },
-      (error: unknown) => { settle(describeError(error)) },
-    )
+      setFailure(null)
+      received(outcome.result)
+    })
   })
+
+  const keptBack = enabled && held && review.pull_request?.state === OPEN_PULL_REQUEST
+  useEffect(() => (keptBack && headSha !== undefined ? holdLease(reviewId, headSha, windowId) : undefined), [keptBack, headSha, reviewId])
 
   useEffect(() => {
     if (!wanted || blocked || headSha === undefined) {
       return undefined
     }
-    const now = Date.now()
-    const wait = Math.max(autoReceiveGate.waitMs(reviewId, headSha, now), leaseWaitMs(reviewId, headSha, windowId, now))
-    if (wait === 0 && claimLease(reviewId, headSha, windowId, now)) {
+    if (claimReceive(reviewId, headSha)) {
       run(headSha)
       return undefined
     }
-    const timer = setTimeout(() => { setRetries((count) => count + 1) }, Math.max(wait, 1000))
+    const timer = setTimeout(() => { setRetries((count) => count + 1) }, Math.max(receiveWaitMs(reviewId, headSha), 1000))
     return () => { clearTimeout(timer) }
   }, [wanted, blocked, headSha, reviewId, retries])
 

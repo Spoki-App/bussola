@@ -90,6 +90,19 @@ export function finishLease(reviewId: number, headSha: string, owner: string, no
   }
 }
 
+export function holdLease(reviewId: number, headSha: string, owner: string): () => void {
+  const hold = () => { claimLease(reviewId, headSha, owner, Date.now()) }
+  hold()
+  const timer = setInterval(hold, AUTO_RECEIVE_LEASE_MS / 2)
+  return () => {
+    clearInterval(timer)
+    const lease = readLease(reviewId)
+    if (lease?.owner === owner && !lease.done) {
+      writeLease(reviewId, { ...lease, until: Date.now() })
+    }
+  }
+}
+
 export interface ReceivedNotice {
   reviewId: number
   source: string

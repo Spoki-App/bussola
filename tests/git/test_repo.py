@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
 import pytest
 
 from bussola.git import ChangeStatus, GitRepo, InvalidRefError
@@ -63,3 +66,24 @@ def test_merge_base_and_first_commit(git_repo: GitFixture) -> None:
 
     assert git_repo.repo.merge_base("main", "feature") == fork
     assert git_repo.repo.first_commit() == root
+
+
+def test_fetches_of_one_repository_at_the_same_time_all_succeed(tmp_path: Path) -> None:
+    origin = GitFixture.create(tmp_path / "origin")
+    origin.commit({"a.txt": "0"})
+    clone = GitFixture.create(tmp_path / "clone")
+    clone.git("remote", "add", "origin", str(origin.root))
+    numbers = range(1, 5)
+
+    def fetch(number: int) -> None:
+        GitRepo(clone.root).fetch_refspecs("origin", [f"+refs/pull/{number}/head:refs/bussola/pull/{number}", "+refs/heads/main:refs/remotes/origin/main"])
+
+    for turn in range(1, 6):
+        head = origin.commit({"a.txt": str(turn)})
+        for number in numbers:
+            origin.git("update-ref", f"refs/pull/{number}/head", head)
+        with ThreadPoolExecutor(len(numbers)) as pool:
+            list(pool.map(fetch, numbers))
+
+        assert {clone.git("rev-parse", f"refs/bussola/pull/{number}") for number in numbers} == {head}
+        assert clone.git("rev-parse", "refs/remotes/origin/main") == head
