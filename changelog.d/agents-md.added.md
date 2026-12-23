@@ -1,0 +1,1 @@
+- **Rules for coding agents:** `AGENTS.md` lists the changelog fragment, the checks and the docs updates every pull request needs, and `CLAUDE.md` points Claude Code to it.
