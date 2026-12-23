@@ -136,6 +136,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const expand = column.getByRole('button', { name: 'Expand conversation' })
     const hide = column.getByRole('button', { name: 'Hide conversation' })
     await expect(hide).toBeVisible()
+    await expect(column.getByText(`Remark ${String(THREADS - 1)}:`)).toBeVisible()
     const expandBefore = await box(expand)
     const hideBefore = await box(hide)
 
