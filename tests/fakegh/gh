@@ -43,6 +43,8 @@ MERGE_SETTINGS = {
     "deleteBranchOnMerge": False,
 }
 SECONDARY_RATE_LIMIT = "You have exceeded a secondary rate limit and have been temporarily blocked from content creation. Please retry your request again later."
+EMPTY_REPLY = "unexpected end of JSON input"
+REVIEW_STATES = {"COMMENT": "COMMENTED", "APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED"}
 PAGE_SIZE = 100
 ISSUE_COMMENTS_SINCE = re.compile(r"^repos/[^/]+/[^/]+/issues/\d+/comments\?since=([^&]+)")
 REVIEW_COMMENTS_SINCE = re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+/comments\?since=([^&]+)")
@@ -82,6 +84,37 @@ def check_rate_limit(args, state):
     fail(f"gh: {SECONDARY_RATE_LIMIT} (HTTP 403)")
 
 
+def lose_reply(args, state, payload, created):
+    lost = state.get("lost_reply")
+    if lost is None or payload is None or option(args, "--method") != "POST" or lost.get("created", False) is not created:
+        return
+    if "comment" in lost and lost["comment"] not in [item["body"] for item in payload.get("comments", [])]:
+        return
+    STATE.write_text(json.dumps(state))
+    if "--include" in args and lost.get("status"):
+        sys.stdout.write(headers(lost["status"], {}))
+    message = lost.get("message", EMPTY_REPLY)
+    if message is None:
+        sys.exit(0)
+    fail(message)
+
+
+def new_review(state, payload):
+    state["next_id"] += 1
+    review_id = state["next_id"]
+    state["review_comments"][str(review_id)] = [new_comment(state, item) for item in payload.get("comments", [])]
+    review = {
+        "id": review_id,
+        "html_url": f"https://github.com/acme/widgets/pull/7#pullrequestreview-{review_id}",
+        "user": {"login": state.get("viewer", "alice-gh")},
+        "state": REVIEW_STATES[payload["event"]],
+        "body": payload["body"],
+        "commit_id": payload["commit_id"],
+    }
+    state.setdefault("reviews", []).append(review)
+    return review
+
+
 def new_comment(state, payload):
     state["next_id"] += 1
     comment_id = state["next_id"]
@@ -93,6 +126,7 @@ def api(args, state, payload):
     check_rate_limit(args, state)
     if any(fragment in endpoint for fragment in state.get("fail_on", [])):
         fail("HTTP 422: Unprocessable Entity")
+    lose_reply(args, state, payload, created=False)
     if FILES.match(endpoint):
         return [state["files"]]
     if match := ISSUE_COMMENTS_SINCE.match(endpoint):
@@ -100,13 +134,16 @@ def api(args, state, payload):
     if match := REVIEW_COMMENTS_SINCE.match(endpoint):
         threads = [thread for _, thread in thread_pairs(state)]
         return [rest_comments([item for thread in threads for item in thread_comments(thread)], match[1])]
+    if REVIEWS.match(endpoint) and payload is None:
+        if state.get("reviews_unavailable"):
+            fail("gh: Bad Gateway (HTTP 502)")
+        return [state.get("reviews", [])]
     if REVIEWS.match(endpoint):
         if any(item["body"] in state.get("refused_comments", []) for item in payload.get("comments", [])):
             fail("Unprocessable Entity: pull_request_review_thread.line must be part of the diff (HTTP 422)")
-        state["next_id"] += 1
-        review_id = state["next_id"]
-        state["review_comments"][str(review_id)] = [new_comment(state, item) for item in payload.get("comments", [])]
-        return {"id": review_id, "html_url": f"https://github.com/acme/widgets/pull/7#pullrequestreview-{review_id}"}
+        review = new_review(state, payload)
+        lose_reply(args, state, payload, created=True)
+        return review
     if match := REVIEW_COMMENTS.match(endpoint):
         return [state["review_comments"][match[1]]]
     if COMMENTS.match(endpoint) or REPLIES.match(endpoint):
@@ -199,6 +236,8 @@ def merge_options(args, state):
 
 def pull_requests(args, state):
     if args[1] == "view":
+        if state.get("pull_view_error"):
+            fail(state["pull_view_error"])
         found = [pr for pr in state["prs"] if str(pr["number"]) == args[2]]
         return found[0] if found else fail("no pull requests found")
     if "--head" not in args:
