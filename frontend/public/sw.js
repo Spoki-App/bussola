@@ -37,33 +37,44 @@ const OFFLINE_PAGE = String.raw`<!doctype html>
     </main>
     <script>
       const PULL_REQUEST_PATH = /^\/github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})\/pull\/([1-9]\d{0,8})(?:\/.*)?$/
+      const REVIEW_PATH = /^\/reviews\/([1-9]\d{0,8})\/?$/
+      const PAGE_ANCHOR = /^#[\w-]{1,100}$/
+      const THREAD_ID = /^[0-9a-f]{32}$/
       const isFilePath = (value) => value.length <= 1024 && !/[\\\x00-\x1f\x7f]/.test(value) && value.split('/').every((segment) => !['', '.', '..'].includes(segment))
       const FOCUS = {
         path: isFilePath,
         line: (value, link) => /^[1-9]\d{0,8}$/.test(value) && link.has('path'),
-        thread: (value) => /^[0-9a-f]{32}$/.test(value),
+        thread: (value) => THREAD_ID.test(value),
         comment: (value) => /^[1-9]\d{0,19}$/.test(value),
       }
-      const startLink = (pathname, search) => {
-        const pullRequest = PULL_REQUEST_PATH.exec(pathname)
-        if (!pullRequest) {
-          return 'bussola://'
-        }
+      const REVIEW_FOCUS = { ...FOCUS, code: (value) => THREAD_ID.test(value) }
+      const withFocus = (link, search, focus) => {
         const query = new URLSearchParams(search)
-        const link = new URLSearchParams({ repo: pullRequest[1], pr: pullRequest[2] })
-        for (const [name, valid] of Object.entries(FOCUS)) {
+        for (const [name, valid] of Object.entries(focus)) {
           const value = query.get(name)
           if (value !== null && valid(value, link)) {
             link.set(name, value)
           }
         }
-        return 'bussola://review?' + link.toString().replaceAll('%2F', '/')
+        return link.toString().replaceAll('%2F', '/')
+      }
+      const startLink = (pathname, search, hash) => {
+        const review = REVIEW_PATH.exec(pathname)
+        if (review) {
+          const query = withFocus(new URLSearchParams(), search, REVIEW_FOCUS)
+          return 'bussola://reviews/' + review[1] + (query ? '?' + query : '') + (PAGE_ANCHOR.test(hash) ? hash : '')
+        }
+        const pullRequest = PULL_REQUEST_PATH.exec(pathname)
+        if (!pullRequest) {
+          return 'bussola://'
+        }
+        return 'bussola://review?' + withFocus(new URLSearchParams({ repo: pullRequest[1], pr: pullRequest[2] }), search, FOCUS)
       }
       if (location.port && location.port !== '${DEFAULT_PORT}') {
         document.getElementById('command').textContent = 'bussola serve --port ' + location.port
         document.getElementById('start').remove()
       } else {
-        document.getElementById('start-link').href = startLink(location.pathname, location.search)
+        document.getElementById('start-link').href = startLink(location.pathname, location.search, location.hash)
       }
       const isBussola = (body) => body.app === 'bussola' || body.code === 'invalid_token'
       setInterval(() => fetch('/api/health', { cache: 'no-store' }).then((response) => response.json()).then((body) => isBussola(body) && location.reload(), () => undefined), 2000)

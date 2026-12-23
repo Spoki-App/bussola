@@ -1,6 +1,6 @@
 import pytest
 
-from bussola.handler.links import InvalidLinkError, ReviewLink, browser_path, parse_link
+from bussola.handler.links import InvalidLinkError, ReviewLink, ReviewPageLink, browser_path, parse_link
 
 THREAD = "0123456789abcdef0123456789abcdef"
 
@@ -26,9 +26,17 @@ def test_bare_scheme_opens_the_home_page(url: str) -> None:
         ("bussola://github.com/acme/widgets/pull/7/files#r502", ReviewLink("acme/widgets", 7, comment=502)),
         ("bussola://github.com/acme/widgets/pull/7#issuecomment-503", ReviewLink("acme/widgets", 7, comment=503)),
         ("bussola://github.com/acme/widgets/pull/7#pullrequestreview-9", ReviewLink("acme/widgets", 7)),
+        ("bussola://reviews/42", ReviewPageLink(42)),
+        ("bussola://reviews/42/", ReviewPageLink(42)),
+        ("bussola://reviews/42#unit-7", ReviewPageLink(42, anchor="unit-7")),
+        (
+            f"bussola://reviews/42?path=src/app.py&line=42&thread={THREAD}&comment=501&code={THREAD}&utm_source=chat#thread-{THREAD}",
+            ReviewPageLink(42, path="src/app.py", line=42, thread=THREAD, comment=501, code=THREAD, anchor=f"thread-{THREAD}"),
+        ),
+        ("bussola://reviews/42#unit-7%3Cscript%3E", ReviewPageLink(42)),
     ],
 )
-def test_supported_links(url: str, expected: ReviewLink) -> None:
+def test_supported_links(url: str, expected: ReviewLink | ReviewPageLink) -> None:
     assert parse_link(url) == expected
 
 
@@ -71,6 +79,17 @@ def test_supported_links(url: str, expected: ReviewLink) -> None:
         "bussola://github.com/acme/widgets/pull/1234567890",
         "bussola://github.com/acme/widgets/pull/0",
         "bussola://github.com/acme/widgets/pull/" + "9" * 5000,
+        "bussola://reviews",
+        "bussola://reviews/",
+        "bussola://reviews/0",
+        "bussola://reviews/042",
+        "bussola://reviews/1234567890",
+        "bussola://reviews/42x",
+        "bussola://reviews/42/units",
+        "bussola://reviews/42?line=4",
+        "bussola://reviews/42?path=../secret",
+        "bussola://reviews/42?code=nope",
+        "bussola://reviews/42?thread=a&thread=b",
     ],
 )
 def test_invalid_links_are_refused(url: str) -> None:
@@ -83,3 +102,10 @@ def test_browser_path_mirrors_the_github_link_and_keeps_only_the_focus() -> None
     assert browser_path(ReviewLink("acme/widgets", 7, path="src/a b.py", line=42)) == "/github.com/acme/widgets/pull/7?path=src%2Fa+b.py&line=42"
     assert browser_path(ReviewLink("acme/widgets", 7, thread=THREAD)) == f"/github.com/acme/widgets/pull/7?thread={THREAD}"
     assert browser_path(ReviewLink("acme/widgets", 7, comment=501)) == "/github.com/acme/widgets/pull/7?comment=501"
+
+
+def test_browser_path_opens_the_review_page_with_its_focus_and_anchor() -> None:
+    assert browser_path(ReviewPageLink(42)) == "/reviews/42"
+    assert browser_path(ReviewPageLink(42, anchor="unit-7")) == "/reviews/42#unit-7"
+    assert browser_path(ReviewPageLink(42, path="src/a b.py", line=42, code=THREAD)) == f"/reviews/42?path=src%2Fa+b.py&line=42&code={THREAD}"
+    assert browser_path(ReviewPageLink(42, thread=THREAD, comment=501, anchor="unit-7")) == f"/reviews/42?thread={THREAD}&comment=501#unit-7"

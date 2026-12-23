@@ -87,8 +87,31 @@ test('the start button leaves out what a bussola link does not accept, and opens
   await page.goto(`${DEFAULT_ORIGIN}/github.com/acme/shop/pull/482?path=../secret&line=7`)
   await expect(start).toHaveAttribute('href', 'bussola://review?repo=acme/shop&pr=482')
 
-  for (const path of ['/', '/reviews/3', '/?add_repo=x']) {
+  for (const path of ['/', '/?add_repo=x', '/reviews/abc', '/reviews/3/units']) {
     await page.goto(`${DEFAULT_ORIGIN}${path}`)
     await expect(start).toHaveAttribute('href', 'bussola://')
   }
+})
+
+test('on a review page the start button reopens that review, with its focus and anchor', async ({ page }) => {
+  await serveOfflinePageOnDefaultPort(page)
+  const start = page.getByRole('link', { name: 'Start bussola' })
+
+  await page.goto(`${DEFAULT_ORIGIN}/reviews/42#unit-7`)
+  await expect(start).toHaveAttribute('href', 'bussola://reviews/42#unit-7')
+
+  await page.goto(`${DEFAULT_ORIGIN}/reviews/42`)
+  await expect(start).toHaveAttribute('href', 'bussola://reviews/42')
+
+  await page.goto(`${DEFAULT_ORIGIN}/reviews/42?path=src/app.py&line=42&thread=${THREAD}&comment=123&code=${THREAD}&token=secret#unit-7`)
+  await expect(start).toHaveAttribute('href', `bussola://reviews/42?path=src/app.py&line=42&thread=${THREAD}&comment=123&code=${THREAD}#unit-7`)
+
+  await page.goto(`${DEFAULT_ORIGIN}/reviews/42?line=42&code=nope#unit-7%22onclick`)
+  await expect(start).toHaveAttribute('href', 'bussola://reviews/42')
+})
+
+test('the address a review link opens signs in and keeps the review anchor', async ({ page }) => {
+  await page.goto(`/reviews/999?token=${E2E_TOKEN}#unit-7`)
+
+  await expect(page).toHaveURL(/\/reviews\/999#unit-7$/)
 })
