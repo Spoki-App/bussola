@@ -291,10 +291,11 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
   const ratings = useMemo(() => new Map((descriptions.data ?? []).map((description) => [description.unit_id, description])), [descriptions.data])
   const ratingsInUse = impactFilter !== 'all' || order === 'impact' ? ratings : NO_RATINGS
   const fileGroups = useMemo(() => groupByFile(units.data ?? []), [units.data])
-  const fileTree = useMemo(
-    () => buildFileTree(filterGroups(fileGroups, (unit) => matchesUnitQuery(unit, deferredQuery) && matchesImpact(ratingsInUse.get(unit.id), impactFilter))),
-    [fileGroups, deferredQuery, ratingsInUse, impactFilter],
+  const keepUnit = useCallback(
+    (unit: Unit) => matchesUnitQuery(unit, deferredQuery) && matchesImpact(ratingsInUse.get(unit.id), impactFilter),
+    [deferredQuery, ratingsInUse, impactFilter],
   )
+  const fileTree = useMemo(() => buildFileTree(filterGroups(fileGroups, keepUnit)), [fileGroups, keepUnit])
   const groups = useMemo(() => {
     const files = filesInOrder(fileTree)
     return (order === 'impact' ? byImpact(files, ratingsInUse) : files).map((group) => ({ ...group, tree: buildUnitTree(group.units) }))
@@ -307,8 +308,19 @@ export function ReviewPage({ reviewId, extensions = {}, initialFocusedId = null,
     setImpactFilter('all')
   }
   const queryClient = useQueryClient()
+  const unitsListed = units.data !== undefined && !units.isPlaceholderData
+  const shownOnceListed = async (unitId: number) => {
+    if (query !== deferredQuery) {
+      return false
+    }
+    if (unitsListed) {
+      return shownUnits.has(unitId)
+    }
+    const listed = await queryClient.query({ ...unitsQuery(reviewId, revisionId, filter), staleTime: Infinity })
+    return filterGroups(groupByFile(listed), keepUnit).some((group) => group.units.some((unit) => unit.id === unitId))
+  }
   const navigation = useCodeNavigation(reviewId, revisionId, async (unitId) => {
-    if (shownUnits.has(unitId) && query === deferredQuery) {
+    if (await shownOnceListed(unitId)) {
       return true
     }
     const allUnits = await queryClient.query({ ...unitsQuery(reviewId, revisionId, 'all'), staleTime: Infinity })

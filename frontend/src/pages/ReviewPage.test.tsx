@@ -912,6 +912,129 @@ describe('ReviewPage code navigation', () => {
     await waitFor(() => { expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true') })
     await waitFor(() => { expect(document.getElementById('unit-7')).toHaveClass('focused') })
   })
+
+  describe.each([
+    { filter: 'since_last', label: 'Since my last review' },
+    { filter: 'changed', label: 'Changed since approval' },
+  ] as const)('with the $label filter', ({ filter, label }) => {
+    function serveFiltered() {
+      let list: (units: Unit[]) => void = () => undefined
+      const filtered = new Promise<Unit[]>((resolve) => { list = resolve })
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) => {
+          if (url === '/api/reviews/3') {
+            return Promise.resolve(Response.json(reviewWithTitle('feat: totals')))
+          }
+          if (url.startsWith('/api/reviews/3/units?')) {
+            return url.includes(`filter=${filter}`) ? filtered.then((units) => Response.json(units)) : Promise.resolve(Response.json([unit]))
+          }
+          if (url.startsWith('/api/reviews/3/units/7/diff')) {
+            return Promise.resolve(Response.json(diff))
+          }
+          return Promise.resolve(Response.json(url === '/api/reviews/3/ai-chat' ? [answer(7)] : []))
+        }),
+      )
+      return list
+    }
+
+    const withPanel = { sidePanel: { label: 'conversation', count: 0, content: null } }
+    const linkToTotal: PendingLink = {
+      key: 'link',
+      ready: true,
+      resolve: (units) => (units.some((listed) => listed.id === 7) ? { unitId: 7, elementId: 'unit-7' } : null),
+    }
+
+    async function openTheTotal() {
+      await screen.findByText('the total')
+      fireEvent.click(screen.getByText('the total'))
+    }
+
+    async function expectAllUnitsWithTotalFocused() {
+      await waitFor(() => { expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true') })
+      await waitFor(() => { expect(document.getElementById('unit-7')).toHaveClass('focused') })
+    }
+
+    async function switchToFilterWhileItLoads() {
+      window.localStorage.setItem('bussola.unitFilter', 'all')
+      const list = serveFiltered()
+      renderPage(withPanel)
+      await waitFor(() => { expect(document.getElementById('unit-7')).toBeInTheDocument() })
+      fireEvent.click(screen.getByRole('tab', { name: label }))
+      expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
+      return list
+    }
+
+    it('shows every unit when a line of a hidden unit is opened after the list loaded', async () => {
+      window.localStorage.setItem('bussola.unitFilter', filter)
+      serveFiltered()([])
+      renderPage(withPanel)
+      await waitFor(() => { expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true') })
+      await waitFor(() => { expect(document.querySelector('main.units p.muted')).toBeInTheDocument() })
+
+      await openTheTotal()
+
+      await expectAllUnitsWithTotalFocused()
+    })
+
+    it('shows every unit when a line of a hidden unit is opened before the list loaded', async () => {
+      window.localStorage.setItem('bussola.unitFilter', filter)
+      const list = serveFiltered()
+      renderPage(withPanel)
+      expect(await screen.findByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
+
+      await openTheTotal()
+      list([])
+
+      await expectAllUnitsWithTotalFocused()
+    })
+
+    it('shows every unit when a line of a hidden unit is opened while the list of the chosen filter loads', async () => {
+      const list = await switchToFilterWhileItLoads()
+
+      await openTheTotal()
+      list([])
+
+      await expectAllUnitsWithTotalFocused()
+    })
+
+    it('keeps the filter when the unit of a line opened while the list loads is in it', async () => {
+      const list = await switchToFilterWhileItLoads()
+
+      await openTheTotal()
+      list([changed])
+
+      await waitFor(() => { expect(document.getElementById('unit-7')).toHaveClass('focused') })
+      expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('shows every unit when a link to a hidden unit arrives before the list loaded', async () => {
+      window.localStorage.setItem('bussola.unitFilter', filter)
+      const list = serveFiltered()
+      renderPage({ ...withPanel, link: linkToTotal })
+      list([])
+
+      await expectAllUnitsWithTotalFocused()
+    })
+
+    it('shows every unit when a link to a hidden unit arrives after the list loaded', async () => {
+      window.localStorage.setItem('bussola.unitFilter', filter)
+      serveFiltered()([])
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const page = (link?: PendingLink) => (
+        <QueryClientProvider client={client}>
+          <ReviewPage reviewId={3} extensions={{ ...withPanel, link }} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(page())
+      await waitFor(() => { expect(document.querySelector('main.units p.muted')).toBeInTheDocument() })
+      expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
+
+      rerender(page(linkToTotal))
+
+      await expectAllUnitsWithTotalFocused()
+    })
+  })
 })
 
 describe('ReviewPage changed since approval filter', () => {
