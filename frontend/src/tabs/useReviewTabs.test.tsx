@@ -15,6 +15,7 @@ import { TAB_CHECK_TICK_MS } from './tabChecks'
 import { GROUP_DRAG_TYPE, TAB_CHANNEL, TAB_DRAG_TYPE, useTabDropInWindow, windowId } from './tabDrag'
 import { TABS_KEY, createTabStore, type TabStore } from './tabStore'
 import type { ReviewDetail } from '../api/types'
+import { announceReceived, autoReceiveGate, claimLease } from '../review/autoReceive'
 import { setAutoSync, setReviewAutoSync } from '../settings/autoSync'
 import { WARM_TABS, useReviewTab, useReviewTabs } from './useReviewTabs'
 
@@ -865,6 +866,165 @@ describe('the state of a review on its tab', () => {
       await send({ type: 'missed', review_id: 1 })
       await pass(TAB_CHECK_TICK_MS)
       expect(syncs()).toBe(4)
+    })
+  })
+
+  describe('with new commits on a tab not on screen', () => {
+    const PUSHED = { changes: 0, new_commits: true, state: 'OPEN' }
+    let asked: string[]
+    let heads: Map<number, string>
+    let refresh: (id: number) => Promise<Response>
+
+    const bringIn = (id: number) => {
+      heads.set(id, 'new')
+      return Promise.resolve(Response.json({ created: true, revision: { number: 2 }, warning: null }))
+    }
+    const received = () => asked.filter((call) => call.endsWith('/refresh {"fetch":true}')).map((call) => Number(call.split('/')[3]))
+    const pass = (duration: number) => act(async () => { await vi.advanceTimersByTimeAsync(duration) })
+    const pushed = (id: number) => act(async () => {
+      FakeEventSource.opened.at(-1)?.send({ type: 'synced', review_id: id, result: PUSHED })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    const newCommits = (store: TabStore, id: number) => store.list().tabs.find((tab) => tab.reviewId === id)?.status?.newCommits
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+      FakeEventSource.install()
+      autoReceiveGate.reset()
+      asked = []
+      heads = new Map()
+      refresh = bringIn
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+        asked.push(`${init?.method ?? 'GET'} ${url}${typeof init?.body === 'string' ? ` ${init.body}` : ''}`)
+        const id = Number(url.split('/')[3])
+        if (url.endsWith('/refresh')) {
+          return refresh(id)
+        }
+        const head = heads.get(id) ?? 'old'
+        const pull = { url: `https://github.com/demo/demo/pull/${String(id)}`, state: 'OPEN' }
+        return Promise.resolve(Response.json(url.endsWith('/forge/sync')
+          ? { ...PUSHED, new_commits: head === 'old' }
+          : { id, counts, approved: 2, total: 4, open_threads: 0, unsent_comments: 0, pull_request: pull, latest_revision: { head_sha: head } }))
+      }))
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('brings them in as soon as GitHub announces them, and leaves the tab on screen to its page', async () => {
+      const { store, client } = renderTabs()
+      visit(1)
+      visit(2)
+      client.setQueryData(['units', 1], [])
+
+      await pushed(1)
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(false) })
+      await pushed(2)
+
+      expect(received()).toEqual([1])
+      expect(client.getQueryState(['units', 1])?.isInvalidated).toBe(true)
+    })
+
+    it('brings them in when the periodic check finds them', async () => {
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+
+      await pass(TAB_CHECK_TICK_MS)
+
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(false) })
+      expect(received()).toEqual([1])
+    })
+
+    it('brings them in one tab at a time', async () => {
+      const waiting: (() => void)[] = []
+      refresh = (id) => new Promise((resolve) => { waiting.push(() => { void bringIn(id).then(resolve) }) })
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+      visit(3)
+
+      await pushed(1)
+      await pushed(2)
+      await waitFor(() => { expect(received()).toEqual([1]) })
+
+      await act(async () => {
+        waiting[0]()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await waitFor(() => { expect(received()).toEqual([1, 2]) })
+      act(() => { waiting[1]() })
+      await waitFor(() => { expect(newCommits(store, 2)).toBe(false) })
+    })
+
+    it('leaves a tab opened or paused while it waits its turn', async () => {
+      const waiting: (() => void)[] = []
+      refresh = (id) => new Promise((resolve) => { waiting.push(() => { void bringIn(id).then(resolve) }) })
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+      visit(3)
+      visit(4)
+      await pushed(1)
+      await pushed(2)
+      await pushed(3)
+      await waitFor(() => { expect(waiting).toHaveLength(1) })
+
+      visit(2)
+      act(() => { setReviewAutoSync(3, false) })
+      act(() => { waiting[0]() })
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(false) })
+      await pass(0)
+
+      expect(received()).toEqual([1])
+    })
+
+    it('keeps the mark when they cannot be brought in, and tries again in three minutes even while it listens', async () => {
+      refresh = () => Promise.resolve(Response.json({ created: false, revision: { number: 1 }, warning: 'Could not fetch (offline).' }))
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+      act(() => { FakeEventSource.opened.at(-1)?.send({ type: 'listening', review_id: 1, listening: true }) })
+
+      await pushed(1)
+      await waitFor(() => { expect(received()).toEqual([1]) })
+      await pass(TAB_CHECK_TICK_MS)
+      expect(newCommits(store, 1)).toBe(true)
+      expect(received()).toEqual([1])
+
+      refresh = bringIn
+      await pass(GITHUB_SYNC_INTERVAL_MS)
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(false) })
+      expect(received()).toEqual([1, 1])
+    })
+
+    it('waits while another window keeps the review as it is', async () => {
+      claimLease(1, 'old', 'another window', Date.now())
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+
+      await pushed(1)
+
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(true) })
+      await pass(0)
+      expect(received()).toEqual([])
+    })
+
+    it('follows the commits another window brought in', async () => {
+      claimLease(1, 'old', 'another window', Date.now())
+      const { store } = renderTabs()
+      visit(1)
+      visit(2)
+      await pushed(1)
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(true) })
+
+      heads.set(1, 'new')
+      act(() => { announceReceived({ reviewId: 1, source: 'another window' }) })
+
+      await waitFor(() => { expect(newCommits(store, 1)).toBe(false) })
+      expect(received()).toEqual([])
     })
   })
 })

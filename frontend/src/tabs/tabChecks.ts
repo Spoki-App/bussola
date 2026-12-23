@@ -1,16 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { getJson, postJson } from '../api/client'
-import { applyGitHubSync, readPullStack } from '../api/forge'
+import { applyGitHubSync, readPullStack, refreshReceived } from '../api/forge'
 import { startPullRequestReview } from '../api/pulls'
 import { followPullEvents } from '../api/pullEvents'
 import type { ConversationSync, ReviewDetail } from '../api/types'
+import { followReceived } from '../review/autoReceive'
 import { pullApproval } from '../review/pullApproval'
 import { reviewStatus } from '../review/reviewFilter'
 import { autoSyncEnabled, useAutoSyncedReviews } from '../settings/autoSync'
-import type { TabStatus } from './tabList'
+import { windowId } from './tabDrag'
+import { hasTab, type TabStatus } from './tabList'
 import { createCheckSchedule } from './checkSchedule'
+import { createReceiveQueue } from './receiveQueue'
 import { arrangeStack, type StartReview } from './stackOpening'
 import { useTabList, type TabStore } from './tabStore'
 
@@ -47,12 +50,12 @@ interface CheckedTab {
   status: TabStatus
 }
 
-async function readReview(reviewId: number, newCommits: boolean, signal: AbortSignal): Promise<CheckedTab> {
+async function readReview(reviewId: number, newCommits: boolean, signal?: AbortSignal): Promise<CheckedTab> {
   const review = await getJson<ReviewDetail>(`/reviews/${String(reviewId)}`, signal)
   return { review, status: tabStatus(review, newCommits) }
 }
 
-async function readStatus(reviewId: number, newCommits: boolean, signal: AbortSignal): Promise<TabStatus> {
+async function readStatus(reviewId: number, newCommits: boolean, signal?: AbortSignal): Promise<TabStatus> {
   return (await readReview(reviewId, newCommits, signal)).status
 }
 
@@ -75,6 +78,21 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
   }, [activeId])
 
   const list = useTabList(store)
+  const [queueReceive] = useState(() => createReceiveQueue(client))
+  const receive = useEffectEvent(({ review, status }: CheckedTab) => {
+    const reviewId = review.id
+    if (!enabled || !status.newCommits) {
+      return
+    }
+    queueReceive(
+      review,
+      () => reviewId !== active.current && hasTab(store.list(), reviewId) && autoSyncEnabled(reviewId),
+      async () => {
+        schedule.missed(reviewId)
+        store.status(reviewId, await readStatus(reviewId, false))
+      },
+    )
+  })
   const followed = useAutoSyncedReviews(enabled ? list.tabs.map((tab) => tab.reviewId) : activeId === null ? [] : [activeId])
   const followedKey = followed.sort((first, second) => second - first).join(',')
   useEffect(() => {
@@ -93,8 +111,11 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
         schedule.checked(notice.reviewId)
         void applyGitHubSync(client, notice.reviewId, notice.result)
         if (notice.reviewId !== active.current) {
-          readStatus(notice.reviewId, notice.result.new_commits, controller.signal).then(
-            (status) => { store.status(notice.reviewId, status) },
+          readReview(notice.reviewId, notice.result.new_commits, controller.signal).then(
+            (checked) => {
+              store.status(notice.reviewId, checked.status)
+              receive(checked)
+            },
             () => { schedule.missed(notice.reviewId) },
           )
         }
@@ -107,6 +128,21 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
       schedule.lost()
     }
   }, [followedKey, client, schedule, store])
+
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    return followReceived(({ reviewId, source }) => {
+      if (source !== windowId && reviewId !== active.current && hasTab(store.list(), reviewId)) {
+        void refreshReceived(client, reviewId)
+        readStatus(reviewId, false).then(
+          (status) => { store.status(reviewId, status) },
+          () => { schedule.missed(reviewId) },
+        )
+      }
+    })
+  }, [enabled, schedule, store, client])
 
   useEffect(() => {
     if (!enabled) {
@@ -127,11 +163,13 @@ export function useTabChecks(enabled: boolean, activeId: number | null, store: T
         }
         if (tab.reviewId === active.current) {
           schedule.checked(tab.reviewId)
-        } else if (autoSyncEnabled(tab.reviewId) && schedule.isDue(tab.reviewId)) {
+        } else if (autoSyncEnabled(tab.reviewId) && schedule.isDue(tab.reviewId, tab.status?.newCommits ?? false)) {
           schedule.checked(tab.reviewId)
           await checkTab(tab.reviewId, tab.status, controller.signal).then(
-            async ({ review, status }) => {
+            async (checked) => {
+              const { review, status } = checked
               store.status(tab.reviewId, status)
+              receive(checked)
               if (tab.stack && tab.group && !stacks.has(tab.group) && (await checkStack(store, review, start, controller.signal).catch(() => false))) {
                 stacks.add(tab.group)
               }

@@ -1,0 +1,1 @@
+- **Auto-sync** brings new commits into the tabs not on screen too, one tab at a time, so a review is already up to date when you open it. Those tabs only showed that they needed a **Sync**, and the commits came in when you opened them.

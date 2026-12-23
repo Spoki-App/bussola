@@ -36,8 +36,12 @@ export function refreshReceived(client: QueryClient, reviewId: number) {
   return invalidate(client, syncedKeys(reviewId))
 }
 
+export function requestReceive(reviewId: number) {
+  return postJson<RefreshResult>(`/reviews/${String(reviewId)}/refresh`, { fetch: true })
+}
+
 export function useReceive(reviewId: number) {
-  return useInvalidatingMutation(syncedKeys(reviewId), () => postJson<RefreshResult>(`/reviews/${String(reviewId)}/refresh`, { fetch: true }))
+  return useInvalidatingMutation(syncedKeys(reviewId), () => requestReceive(reviewId))
 }
 
 export function useSync(reviewId: number) {

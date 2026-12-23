@@ -6,7 +6,7 @@ import type { SourceFile } from '../api/navigation'
 import type { AiChatMessage, MergeOptions, PublishOutcome, ReviewDetail, ReviewSubmitResult, SyncResult, Unit, UnitDiff } from '../api/types'
 import type { PendingLink } from '../review/linkFocus'
 import { setDiffLayout } from '../hooks/useDiffLayout'
-import { AUTO_RECEIVE_RETRY_MS, announceReceived, autoReceiveGate, leaseKey } from '../review/autoReceive'
+import { AUTO_RECEIVE_RETRY_MS, announceReceived, autoReceiveGate, claimLease, leaseKey } from '../review/autoReceive'
 import { holdAutoSync } from '../review/autoSyncHold'
 import { setAutoSync } from '../settings/autoSync'
 import { DEFAULT_DIFF_LAYOUT } from '../settings/diffLayout'
@@ -286,6 +286,7 @@ describe('ReviewPage auto-sync', () => {
     expect(await screen.findByText('New commits were pushed to this pull request. Auto-sync brings them in once you finish the comment you are writing and close any open dialog.')).toBeInTheDocument()
     await flush()
     expect(server.count(REFRESH)).toBe(0)
+    expect(claimLease(3, 'other', 'another window', Date.now())).toBe(false)
 
     act(release)
 
