@@ -59,8 +59,9 @@ class ServerAddress:
     token: str
 
     def url(self, path: str) -> str:
-        separator = "&" if "?" in path else "?"
-        return f"http://{host_port(self.host, self.port)}{path}{separator}{urlencode({TOKEN_QUERY: self.token})}"
+        page, hash_mark, anchor = path.partition("#")
+        separator = "&" if "?" in page else "?"
+        return f"http://{host_port(self.host, self.port)}{page}{separator}{urlencode({TOKEN_QUERY: self.token})}{hash_mark}{anchor}"
 
     def reachable(self) -> "ServerAddress":
         if not _listens_everywhere(self.host):

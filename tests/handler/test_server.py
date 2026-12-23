@@ -97,6 +97,8 @@ def test_address_url_carries_the_token_after_the_link_query() -> None:
 
     assert address.url("/") == f"http://127.0.0.1:8765/?token={TOKEN}"
     assert address.url("/github.com/a/b/pull/1?line=4") == f"http://127.0.0.1:8765/github.com/a/b/pull/1?line=4&token={TOKEN}"
+    assert address.url("/reviews/42#unit-7") == f"http://127.0.0.1:8765/reviews/42?token={TOKEN}#unit-7"
+    assert address.url("/reviews/42?line=4#unit-7") == f"http://127.0.0.1:8765/reviews/42?line=4&token={TOKEN}#unit-7"
 
 
 def test_address_of_a_server_listening_everywhere_is_reached_on_localhost() -> None:
@@ -175,6 +177,16 @@ def test_open_uses_the_running_server(tmp_path: Path) -> None:
     assert servers.started == []
     assert servers.opened == [url]
     assert url == f"http://127.0.0.1:9000/github.com/acme/widgets/pull/7?path=src%2Fapp.py&line=42&token={TOKEN}"
+
+
+def test_open_reopens_a_review_page_with_its_anchor(tmp_path: Path) -> None:
+    servers = FakeServers()
+
+    url = servers.launcher(tmp_path).open("bussola://reviews/42?path=src/app.py&line=42#unit-7")
+
+    [started] = servers.started
+    assert servers.opened == [url]
+    assert url == f"http://127.0.0.1:8765/reviews/42?path=src%2Fapp.py&line=42&token={started.token}#unit-7"
 
 
 def test_open_starts_the_server_when_it_is_not_running(tmp_path: Path) -> None:
