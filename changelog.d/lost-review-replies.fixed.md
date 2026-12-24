@@ -1,1 +1,0 @@
-- **Submit review when GitHub fails:** an empty reply from GitHub no longer shows `unexpected end of JSON input`. The error gives the HTTP status when there is one, and bussola checks if the review was created anyway, so you know if you can send it again.

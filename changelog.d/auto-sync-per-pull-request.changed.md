@@ -1,1 +1,0 @@
-- **Auto-sync** is turned on or off for each pull request, with a switch next to **Sync** that always shows its state. A tab whose pull request has auto-sync off shows a pause icon, and the tab menu (right-click) turns it on or off too. **Auto-sync** in **Settings** is now the default for the pull requests you did not set one by one.

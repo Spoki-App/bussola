@@ -1,1 +1,0 @@
-- Updating from the development version no longer stops bussola at start with "FOREIGN KEY constraint failed" when the database has comments. No released version had this problem, and no data was lost.

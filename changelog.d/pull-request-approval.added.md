@@ -1,1 +1,0 @@
-- The header of a pull request review and its tab show whether the pull request is **Approved** or has **Changes requested** on GitHub, as of the last sync: a green check or a red plus and minus on the tab.
