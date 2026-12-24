@@ -510,7 +510,7 @@ def test_main_reports_errors_without_a_traceback(tmp_path: Path, capsys: pytest.
 
 
 def test_the_fragments_in_the_repository_are_valid_and_release_with_the_unreleased_entries() -> None:
-    fragments = read_fragments(ROOT / FRAGMENTS_DIR)
+    fragments = [*read_fragments(ROOT / FRAGMENTS_DIR), parse_fragment("sample.added.md", "- A sample entry.\n")]
     changelog = (ROOT / CHANGELOG).read_text()
 
     released = assemble(changelog, fragments, "99.0.0", DATE)
