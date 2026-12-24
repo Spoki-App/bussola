@@ -1,2 +1,0 @@
-- Syncing several pull requests of the same repository at the same time no longer fails with `cannot lock ref`: their `git fetch` run one after the other.
-- With the same review open in two windows, **Auto-sync** no longer brings new commits in from one window while you write a comment in the other.

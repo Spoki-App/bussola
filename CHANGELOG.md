@@ -4,13 +4,38 @@ All notable changes to bussola are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
 ### Added
 
 - **AI chat** resolves and reopens comments and rewrites your own when you ask, such as "resolve the comments that are fixed in the code". It checks them against the code, changes the threads on GitHub too when they are there, and lists under the answer what it changed and what it could not, with the reason. An edit of a comment already on GitHub reaches it at the next **Sync**. It used to say it had no tool for it.
+- **Rules for coding agents:** `AGENTS.md` lists the changelog fragment, the checks and the docs updates every pull request needs, and `CLAUDE.md` points Claude Code to it.
+- **Changed since approval** unit filter: shows only the units you approved that changed afterwards, next to **All**, **To review** and **Since my last review**.
+- The header of a pull request review and its tab show whether the pull request is **Approved** or has **Changes requested** on GitHub, as of the last sync: a green check or a red plus and minus on the tab.
+- **Stacked pull requests as a tab group:** opening a pull request of a GitHub stack opens every open pull request of the stack in order, in one group named after the bottom one, with tabs titled by their place such as `2/3`. Tabs already open are reused, and the group follows the stack as pull requests are merged, added or removed.
+
+### Changed
+
+- **Auto-sync** brings new commits into the tabs not on screen too, one tab at a time, so a review is already up to date when you open it. Those tabs only showed that they needed a **Sync**, and the commits came in when you opened them.
+- **Auto-sync** is turned on or off for each pull request, with a switch next to **Sync** that always shows its state. A tab whose pull request has auto-sync off shows a pause icon, and the tab menu (right-click) turns it on or off too. **Auto-sync** in **Settings** is now the default for the pull requests you did not set one by one.
+- Pull requests add their changelog entry as a file in `changelog.d/` instead of editing `CHANGELOG.md`, so pull requests open at the same time no longer conflict on it. CI checks that every pull request adds one, and a release collects them into `CHANGELOG.md` and the GitHub release notes.
+- **bussola is not running:** the page shown while the server is down starts with a **Start bussola** button, which starts bussola from a `bussola://` link and opens the page you were on again. If the button does nothing, run `bussola install-handler` once. Opening the pull request link again and `bussola serve` are still listed below it.
+- Dates read the same everywhere, such as **16 Dec 2026, 17:21**, with the month in letters and 24 hours. They followed the language of the browser, so a Mac in English with Italy as its region showed `12/16/2026, 5:21:19 PM`.
 
 ### Fixed
 
 - An AI answer no longer shows `\n` and `\"` as text on one long line. The model at times escapes the line breaks of its answer twice; bussola now restores them in the AI chat, the comments and summary of **AI review**, and descriptions.
+- **Auto-sync** keeps running while the browser tab or the window of bussola is in the background: the comments of an open pull request are synced with GitHub every three minutes, new commits are brought in, and the tabs not on screen are checked as when the window is in view. All of it used to stop until you came back to bussola.
+- The backend tests pass right after a release too, when `changelog.d/` has no fragments: one of them failed there and stopped the release pull request.
+- **Unit filter:** a link or "Go to code" to a unit hidden by **Since my last review**, **Changed since approval** or another unit filter now shows all units and scrolls to it also when it is followed while the list of that filter is still loading; before, the filter stayed and the unit never appeared.
+- **Submit review when GitHub fails:** an empty reply from GitHub no longer shows `unexpected end of JSON input`. The error gives the HTTP status when there is one, and bussola checks if the review was created anyway, so you know if you can send it again.
+- Comments that GitHub marks as outdated, because their lines changed after they were written, show **Outdated** in bussola too and sit under **Outdated or not shown** in the conversation panel. They used to look like comments on the whole file, also in the answers of **AI chat**, so it was not clear that open threads you did not see on GitHub's diff were still to resolve. Reviews already open get the mark at the next sync.
+- Syncing several pull requests of the same repository at the same time no longer fails with `cannot lock ref`: their `git fetch` run one after the other.
+- With the same review open in two windows, **Auto-sync** no longer brings new commits in from one window while you write a comment in the other.
+- **Merge** works on stacked pull requests. GitHub refused them with "Merging stacked PRs via this endpoint is not supported"; bussola now merges them through GitHub's asynchronous merge API and waits for the result. The dialog notes that merging a stacked pull request also merges the open ones below it, and the header says when GitHub only added it to the merge queue, in which case the branch is not deleted.
+- **bussola is not running:** on a review page, **Start bussola** now reopens that review, with the file, line, thread or unit you had open, instead of the home page. A new `bussola://reviews/<id>` link does this.
+- Updating from the development version no longer stops bussola at start with "FOREIGN KEY constraint failed" when the database has comments. No released version had this problem, and no data was lost.
+- A pull request link opens even when a registered repository can no longer be read, such as a folder that lost its `.git`. bussola stopped at that folder with an error from git; it now skips it and goes on with the other repositories.
 
 ## [0.8.0] - 2026-12-17
 

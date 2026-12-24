@@ -1,1 +1,0 @@
-- Dates read the same everywhere, such as **16 Dec 2026, 17:21**, with the month in letters and 24 hours. They followed the language of the browser, so a Mac in English with Italy as its region showed `12/16/2026, 5:21:19 PM`.

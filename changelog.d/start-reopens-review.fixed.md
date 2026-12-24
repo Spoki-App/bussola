@@ -1,1 +1,0 @@
-- **bussola is not running:** on a review page, **Start bussola** now reopens that review, with the file, line, thread or unit you had open, instead of the home page. A new `bussola://reviews/<id>` link does this.
