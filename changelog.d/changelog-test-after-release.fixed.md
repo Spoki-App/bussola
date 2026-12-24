@@ -1,1 +1,0 @@
-- The backend tests pass right after a release too, when `changelog.d/` has no fragments: one of them failed there and stopped the release pull request.
