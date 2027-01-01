@@ -7,7 +7,7 @@ import type { Html, Nodes, Parents, Root } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
 import { newlineToBreak } from 'mdast-util-newline-to-break'
-import { toHast, type Handler, type State } from 'mdast-util-to-hast'
+import { toHast, type Handler } from 'mdast-util-to-hast'
 import { toMarkdown } from 'mdast-util-to-markdown'
 import { gfm } from 'micromark-extension-gfm'
 import { visit } from 'unist-util-visit'
@@ -61,13 +61,13 @@ function isBlock(parent: Parents | undefined): boolean {
   return BLOCK_PARENTS.has(parent?.type ?? 'root')
 }
 
-const asSource: Handler = (_state: State, node: Nodes, parent: Parents | undefined) => {
+const asSource: Handler = (_state, node: Nodes, parent) => {
   const block = isBlock(parent)
   const tree = { type: 'root', children: [block ? node : { type: 'paragraph', children: [node] }] } as Root
   return source(stringify(tree).trimEnd(), block)
 }
 
-const html: Handler = (_state: State, node: Html, parent: Parents | undefined) => source(node.value, isBlock(parent))
+const html: Handler = (_state, node: Html, parent) => source(node.value, isBlock(parent))
 
 const HANDLERS = { code: asSource, definition: asSource, footnoteDefinition: asSource, footnoteReference: asSource, html, imageReference: asSource, linkReference: asSource }
 
